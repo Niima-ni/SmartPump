@@ -1,5 +1,13 @@
+import {
+  InterventionsPage,
+} from '../../interventions/pages/InterventionsPage'
+
+import UtilisateursPage from '../../utilisateurs/pages/UtilisateursPage'
 import PompesPage from '../../pompes/pages/PompesPage'
-import { useMemo, useState } from 'react'
+import LocationCityIcon from '@mui/icons-material/LocationCity'
+import StationsPage from '../../stations/pages/StationsPage'
+import TourneesPage from '../../tournees/pages/TourneesPage'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Avatar,
   Box,
@@ -7,7 +15,6 @@ import {
   CardContent,
   Chip,
   CssBaseline,
-  Divider,
   Drawer,
   IconButton,
   LinearProgress,
@@ -26,20 +33,28 @@ import EngineeringIcon from '@mui/icons-material/Engineering'
 import BuildIcon from '@mui/icons-material/Build'
 import RouteIcon from '@mui/icons-material/Route'
 import NotificationsIcon from '@mui/icons-material/Notifications'
-import SettingsIcon from '@mui/icons-material/Settings'
 import DarkModeIcon from '@mui/icons-material/DarkMode'
 import LightModeIcon from '@mui/icons-material/LightMode'
 import LogoutIcon from '@mui/icons-material/Logout'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
-import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import ReportProblemIcon from '@mui/icons-material/ReportProblem'
-import WaterDropIcon from '@mui/icons-material/WaterDrop'
 import type { UtilisateurConnecte } from '../../auth/types/auth.types'
 import {
   couleursInterface,
   creerThemeSmartPump,
 } from '../../../theme/smartPumpTheme'
+import { listerPompes } from '../../pompes/api/pompeApi'
+import { obtenirInterventions } from '../../interventions/api/interventionApi'
+import { obtenirAnomalies } from '../../anomalies/api/anomalieApi'
+import type { Anomalie } from '../../anomalies/types/anomalie.types'
+import { obtenirTournees } from '../../tournees/api/tourneeApi'
+import type { Tournee } from '../../tournees/types/tournee.types'
+import type { Pompe } from '../../pompes/types/pompe.types'
+import type { Intervention } from '../../interventions/types/intervention.types'
+import NotificationsPage from '../../notifications/pages/NotificationsPage'
+import { compterNotificationsNonLues } from '../../notifications/api/notificationApi'
+import AnomaliesPage from '../../anomalies/pages/AnomaliesPage'
 
 const largeurMenu = 210
 
@@ -56,157 +71,154 @@ interface DashboardPageProps {
   onDeconnexion: () => void
 }
 
-const navigationPrincipale = [
-  {
-    texte: 'Tableau de bord',
-    icone: <DashboardIcon />,
-  },
-  {
-    texte: 'Pompes',
-    icone: <PrecisionManufacturingIcon />,
-  },
-  {
-    texte: 'Techniciens',
-    icone: <EngineeringIcon />,
-  },
-  {
-    texte: 'Interventions',
-    icone: <BuildIcon />,
-  },
-]
+type TypeUtilisateur =
+  | 'ADMINISTRATEUR'
+  | 'RESPONSABLE_MAINTENANCE'
+  | 'AGENT_CONTROLE'
+  | 'TECHNICIEN'
 
-const navigationMaintenance = [
-  {
-    texte: 'Tournées',
-    icone: <RouteIcon />,
-  },
-  {
-    texte: 'Anomalies',
-    icone: <WarningAmberIcon />,
-    notification: 5,
-  },
-  {
-    texte: 'Notifications',
-    icone: <NotificationsIcon />,
-  },
-  {
-    texte: 'Paramètres',
-    icone: <SettingsIcon />,
-  },
-]
+const pageInitialeParRole: Record<TypeUtilisateur, string> = {
+  ADMINISTRATEUR: 'Utilisateurs',
+  RESPONSABLE_MAINTENANCE: 'Tableau de bord',
+  AGENT_CONTROLE: 'Mes tournees',
+  TECHNICIEN: 'Mes interventions',
+}
 
-const statistiques = [
-  {
-    titre: 'Anomalies actives',
-    valeur: '5',
-    evolution: '2 urgentes à traiter',
-    couleur: couleursEtat.rouge,
-    fond: '#fee2e2',
-    icone: <WarningAmberIcon />,
-  },
-  {
-    titre: 'Pompes à surveiller',
-    valeur: '8',
-    evolution: '3 contrôles cette semaine',
-    couleur: couleursEtat.orange,
-    fond: '#ffedd5',
-    icone: <PrecisionManufacturingIcon />,
-  },
-  {
-    titre: 'Taux de disponibilité',
-    valeur: '87%',
-    evolution: '+5 % depuis le mois dernier',
-    couleur: couleursEtat.vert,
-    fond: '#dcfce7',
-    icone: <CheckCircleIcon />,
-  },
-  {
-    titre: 'Interventions planifiées',
-    valeur: '12',
-    evolution: '4 prévues prochainement',
-    couleur: couleursEtat.bleu,
-    fond: '#dbeafe',
-    icone: <ScheduleIcon />,
-  },
-]
+const libelleRole: Record<TypeUtilisateur, string> = {
+  ADMINISTRATEUR: 'Administrateur',
+  RESPONSABLE_MAINTENANCE: 'Responsable maintenance',
+  AGENT_CONTROLE: 'Agent de controle',
+  TECHNICIEN: 'Technicien',
+}
 
-const anomaliesRecentes = [
-  {
-    titre: 'Vibration anormale',
-    description: 'Pompe P-104 · Station Rabat',
-    date: 'Il y a 8 minutes',
-    couleur: couleursEtat.rouge,
-    fond: '#fff1f2',
-    icone: <ReportProblemIcon />,
-  },
-  {
-    titre: 'Pression insuffisante',
-    description: 'Pompe P-208 · Station Salé',
-    date: 'Il y a 25 minutes',
-    couleur: couleursEtat.orange,
-    fond: '#fff7ed',
-    icone: <WarningAmberIcon />,
-  },
-  {
-    titre: 'Température élevée',
-    description: 'Pompe P-315 · Station Kénitra',
-    date: 'Il y a 1 heure',
-    couleur: couleursEtat.jaune,
-    fond: '#fefce8',
-    icone: <WaterDropIcon />,
-  },
-]
+const navigationParRole = {
+  ADMINISTRATEUR: [
+    {
+      texte: 'Utilisateurs',
+      icone: <EngineeringIcon />,
+    },
+  ],
 
-const interventions = [
-  {
-    titre: 'Maintenance pompe P-104',
-    description: 'Contrôle du moteur et des vibrations',
-    statut: 'En cours',
-    progression: 65,
-    couleur: couleursEtat.bleu,
-  },
-  {
-    titre: 'Inspection pompe P-208',
-    description: 'Vérification de la pression',
-    statut: 'Terminée',
-    progression: 100,
-    couleur: couleursEtat.vert,
-  },
-  {
-    titre: 'Révision pompe P-315',
-    description: 'Nettoyage et remplacement des filtres',
-    statut: 'Planifiée',
-    progression: 12,
-    couleur: couleursEtat.jaune,
-  },
-]
+  RESPONSABLE_MAINTENANCE: [
+    {
+      texte: 'Tableau de bord',
+      icone: <DashboardIcon />,
+    },
+    {
+      texte: 'Stations',
+      icone: <LocationCityIcon />,
+    },
+    {
+      texte: 'Pompes',
+      icone: <PrecisionManufacturingIcon />,
+    },
+    {
+      texte: 'Tournees',
+      icone: <RouteIcon />,
+    },
+    {
+      texte: 'Anomalies',
+      icone: <WarningAmberIcon />,
+    },
+    {
+      texte: 'Interventions',
+      icone: <BuildIcon />,
+    },
+  ],
 
-const etatPompes = [
-  {
-    nom: 'Fonctionnelles',
-    valeur: 16,
-    couleur: couleursEtat.vert,
-    progression: 67,
-  },
-  {
-    nom: 'À surveiller',
-    valeur: 5,
-    couleur: couleursEtat.orange,
-    progression: 35,
-  },
-  {
-    nom: 'En maintenance',
-    valeur: 2,
-    couleur: couleursEtat.bleu,
-    progression: 20,
-  },
-  {
-    nom: 'Hors service',
-    valeur: 1,
-    couleur: couleursEtat.rouge,
-    progression: 10,
-  },
-]
+  AGENT_CONTROLE: [
+    {
+      texte: 'Mes tournees',
+      icone: <RouteIcon />,
+    },
+    {
+      texte: 'Stations',
+      icone: <LocationCityIcon />,
+    },
+    {
+      texte: 'Pompes',
+      icone: <PrecisionManufacturingIcon />,
+    },
+  ],
+
+  TECHNICIEN: [
+    {
+      texte: 'Mes interventions',
+      icone: <BuildIcon />,
+    },
+    {
+      texte: 'Stations',
+      icone: <LocationCityIcon />,
+    },
+    {
+      texte: 'Pompes',
+      icone: <PrecisionManufacturingIcon />,
+    },
+  ],
+}
+
+function convertirEnDate(valeur: unknown): Date | null {
+  if (
+    valeur === null
+    || valeur === undefined
+    || valeur === ''
+  ) {
+    return null
+  }
+
+  let dateConvertie: Date
+
+  if (Array.isArray(valeur)) {
+    const [
+      annee,
+      mois,
+      jour,
+      heure = 0,
+      minute = 0,
+      seconde = 0,
+    ] = valeur
+
+    dateConvertie = new Date(
+      Number(annee),
+      Number(mois) - 1,
+      Number(jour),
+      Number(heure),
+      Number(minute),
+      Number(seconde),
+    )
+  } else if (typeof valeur === 'string') {
+    dateConvertie = new Date(
+      valeur.trim().replace(' ', 'T'),
+    )
+  } else {
+    dateConvertie = new Date(
+      valeur as number | Date,
+    )
+  }
+
+  return Number.isNaN(dateConvertie.getTime())
+    ? null
+    : dateConvertie
+}
+
+function convertirDate(date: unknown): Date {
+  if (Array.isArray(date)) {
+    return new Date(
+      Number(date[0]),
+      Number(date[1]) - 1,
+      Number(date[2]),
+      Number(date[3] ?? 0),
+      Number(date[4] ?? 0),
+      Number(date[5] ?? 0),
+    )
+  }
+
+  return new Date(
+    typeof date === 'string'
+      ? date.replace(' ', 'T')
+      : date as number,
+  )
+}
 
 export default function DashboardPage({
   utilisateur,
@@ -216,13 +228,368 @@ export default function DashboardPage({
     () => localStorage.getItem('smartpump-theme') === 'dark',
   )
 
-  const [elementActif, setElementActif] =
-    useState('Tableau de bord')
+  const typeUtilisateur =
+    utilisateur.typeUtilisateur as TypeUtilisateur
+
+  const navigationAutorisee = [
+    ...(navigationParRole[typeUtilisateur] ?? []),
+    ...(typeUtilisateur !== 'ADMINISTRATEUR'
+      ? [{
+          texte: 'Notifications',
+          icone: <NotificationsIcon />,
+        }]
+      : []),
+  ]
+
+  const [elementActif, setElementActif] = useState(
+    () =>
+      pageInitialeParRole[typeUtilisateur] ??
+      navigationAutorisee[0]?.texte ??
+      '',
+  )
 
   const theme = useMemo(
     () => creerThemeSmartPump(modeSombre),
     [modeSombre],
   )
+
+  const [pompesDashboard, setPompesDashboard] =
+    useState<Pompe[]>([])
+
+  const [interventionsDashboard, setInterventionsDashboard] =
+    useState<Intervention[]>([])
+
+  const [anomaliesDashboard, setAnomaliesDashboard] =
+    useState<Anomalie[]>([])
+
+  const [tourneesDashboard, setTourneesDashboard] =
+    useState<Tournee[]>([])
+
+  const [chargementDashboard, setChargementDashboard] =
+    useState(false)
+
+  const [erreurDashboard, setErreurDashboard] =
+    useState('')
+
+  const [
+    nombreNotificationsNonLues,
+    setNombreNotificationsNonLues,
+  ] = useState(0)
+
+  useEffect(() => {
+    if (typeUtilisateur === 'ADMINISTRATEUR') {
+      setNombreNotificationsNonLues(0)
+      return
+    }
+
+    let composantActif = true
+
+    const chargerNombreNotifications = async () => {
+      try {
+        const nombre =
+          await compterNotificationsNonLues(
+            utilisateur.id,
+          )
+
+        if (composantActif) {
+          setNombreNotificationsNonLues(nombre)
+        }
+      } catch {
+        if (composantActif) {
+          setNombreNotificationsNonLues(0)
+        }
+      }
+    }
+
+    void chargerNombreNotifications()
+
+    const intervalle = window.setInterval(
+      () => {
+        void chargerNombreNotifications()
+      },
+      30000,
+    )
+
+    return () => {
+      composantActif = false
+      window.clearInterval(intervalle)
+    }
+  }, [typeUtilisateur, utilisateur.id])
+
+  useEffect(() => {
+    if (typeUtilisateur !== 'RESPONSABLE_MAINTENANCE') {
+      return
+    }
+
+    let composantActif = true
+
+    const chargerDashboard = async () => {
+      setChargementDashboard(true)
+      setErreurDashboard('')
+
+      try {
+        const [
+          pompes,
+          interventionsRecues,
+          anomaliesRecues,
+          tourneesRecues,
+        ] = await Promise.all([
+          listerPompes(),
+          obtenirInterventions(),
+          obtenirAnomalies(),
+          obtenirTournees(),
+        ])
+
+        if (composantActif) {
+          setPompesDashboard(pompes)
+          setInterventionsDashboard(interventionsRecues)
+          setAnomaliesDashboard(anomaliesRecues)
+          setTourneesDashboard(tourneesRecues)
+        }
+      } catch {
+        if (composantActif) {
+          setErreurDashboard(
+            'Impossible de charger les statistiques',
+          )
+        }
+      } finally {
+        if (composantActif) {
+          setChargementDashboard(false)
+        }
+      }
+    }
+
+    void chargerDashboard()
+
+    return () => {
+      composantActif = false
+    }
+  }, [typeUtilisateur])
+
+  const statistiques = useMemo(() => {
+    const totalPompes = pompesDashboard.length
+
+    const horsService = pompesDashboard.filter(
+      (pompe) => pompe.etatPompe === 'HORS_SERVICE',
+    ).length
+
+    const anomaliesNonTraitees =
+      anomaliesDashboard.filter(
+        (anomalie) => anomalie.statut !== 'TRAITEE',
+      ).length
+
+    const interventionsEnCours =
+      interventionsDashboard.filter(
+        (intervention) =>
+          intervention.statut === 'EN_COURS',
+      ).length
+
+    const maintenant = new Date()
+
+    maintenant.setHours(0, 0, 0, 0)
+
+    const tourneesAVenir =
+      tourneesDashboard.filter((tournee) => {
+        if (
+          tournee.statut !== 'PLANIFIEE'
+          && tournee.statut !== 'AFFECTEE'
+        ) {
+          return false
+        }
+
+        const datePrevue =
+          convertirEnDate(tournee.datePrevue)
+
+        return (
+          datePrevue !== null
+          && datePrevue >= maintenant
+        )
+      }).length
+
+    return [
+      {
+        titre: 'Pompes hors service',
+        valeur: String(horsService),
+        evolution:
+          `${totalPompes} pompes enregistrees`,
+        couleur: couleursEtat.rouge,
+        fond: '#fee2e2',
+        icone: <WarningAmberIcon />,
+      },
+      {
+        titre: 'Anomalies non traitees',
+        valeur: String(anomaliesNonTraitees),
+        evolution: 'Anomalies necessitant un suivi',
+        couleur: couleursEtat.orange,
+        fond: '#ffedd5',
+        icone: <ReportProblemIcon />,
+      },
+      {
+        titre: 'Interventions en cours',
+        valeur: String(interventionsEnCours),
+        evolution: 'Maintenances actuellement executees',
+        couleur: couleursEtat.bleu,
+        fond: '#dbeafe',
+        icone: <BuildIcon />,
+      },
+      {
+        titre: 'Tournees a venir',
+        valeur: String(tourneesAVenir),
+        evolution: 'Tournees planifiees ou affectees',
+        couleur: couleursEtat.vert,
+        fond: '#dcfce7',
+        icone: <ScheduleIcon />,
+      },
+    ]
+  }, [
+    pompesDashboard,
+    anomaliesDashboard,
+    interventionsDashboard,
+    tourneesDashboard,
+  ])
+
+  const anomaliesRecentes = useMemo(
+    () =>
+      [...anomaliesDashboard]
+        .sort(
+          (premiere, seconde) =>
+            (convertirEnDate(
+              seconde.dateDetection,
+            )?.getTime() ?? 0)
+            - (convertirEnDate(
+              premiere.dateDetection,
+            )?.getTime() ?? 0),
+        )
+        .slice(0, 5),
+    [anomaliesDashboard],
+  )
+
+  const prochainesTournees = useMemo(() => {
+    const maintenant = new Date()
+
+    maintenant.setHours(0, 0, 0, 0)
+
+    return tourneesDashboard
+      .filter((tournee) => {
+        if (
+          tournee.statut !== 'PLANIFIEE'
+          && tournee.statut !== 'AFFECTEE'
+        ) {
+          return false
+        }
+
+        const datePrevue =
+          convertirEnDate(tournee.datePrevue)
+
+        return (
+          datePrevue !== null
+          && datePrevue >= maintenant
+        )
+      })
+      .sort(
+        (premiere, seconde) =>
+          (convertirEnDate(
+            premiere.datePrevue,
+          )?.getTime() ?? 0)
+          - (convertirEnDate(
+            seconde.datePrevue,
+          )?.getTime() ?? 0),
+      )
+      .slice(0, 5)
+  }, [tourneesDashboard])
+
+  void prochainesTournees
+
+  const etatPompes = useMemo(() => {
+    const total = pompesDashboard.length
+
+    const creerEtat = (
+      nom: string,
+      etat: Pompe['etatPompe'],
+      couleur: string,
+    ) => {
+      const valeur = pompesDashboard.filter(
+        (pompe) => pompe.etatPompe === etat,
+      ).length
+
+      return {
+        nom,
+        valeur,
+        couleur,
+        progression:
+          total === 0
+            ? 0
+            : Math.round((valeur / total) * 100),
+      }
+    }
+
+    return [
+      creerEtat(
+        'Fonctionnelles',
+        'FONCTIONNELLE',
+        couleursEtat.vert,
+      ),
+      creerEtat(
+        'A surveiller',
+        'A_SURVEILLER',
+        couleursEtat.orange,
+      ),
+      creerEtat(
+        'En maintenance',
+        'EN_MAINTENANCE',
+        couleursEtat.bleu,
+      ),
+      creerEtat(
+        'Hors service',
+        'HORS_SERVICE',
+        couleursEtat.rouge,
+      ),
+    ]
+  }, [pompesDashboard])
+
+  const repartitionInterventions = [
+    {
+      statut: 'PLANIFIEE',
+      libelle: 'Planifiées',
+      couleur: '#3b82f6',
+    },
+    {
+      statut: 'EN_COURS',
+      libelle: 'En cours',
+      couleur: '#f97316',
+    },
+    {
+      statut: 'TERMINEE',
+      libelle: 'Terminées',
+      couleur: '#22c55e',
+    },
+    {
+      statut: 'ANNULEE',
+      libelle: 'Annulées',
+      couleur: '#ef4444',
+    },
+  ].map((element) => ({
+    ...element,
+    nombre: interventionsDashboard.filter(
+      (intervention) =>
+        intervention.statut === element.statut,
+    ).length,
+  }))
+
+  const prochainesInterventions = useMemo(() => {
+    return interventionsDashboard
+      .filter(
+        (intervention) =>
+          intervention.statut === 'PLANIFIEE',
+      )
+      .sort((premiere, deuxieme) => {
+        return (
+          convertirDate(premiere.datePrevue).getTime()
+          - convertirDate(deuxieme.datePrevue).getTime()
+        )
+      })
+      .slice(0, 3)
+  }, [interventionsDashboard])
 
   const changerTheme = () => {
     const nouveauMode = !modeSombre
@@ -273,6 +640,7 @@ export default function DashboardPage({
           sx={{
             width: largeurMenu,
             flexShrink: 0,
+            overflowX: 'hidden',
 
             '& .MuiDrawer-paper': {
               width: largeurMenu,
@@ -280,65 +648,35 @@ export default function DashboardPage({
               color: '#ffffff',
               bgcolor: '#111827',
               backgroundImage: 'none',
+              overflowX: 'hidden',
             },
           }}
         >
-          <Stack
-            direction="row"
-            spacing={1.2}
+          {/* Logo */}
+          <Box
             sx={{
-              height: 66,
+              minHeight: 88,
               px: 2,
+              display: 'flex',
               alignItems: 'center',
+              justifyContent: 'center',
+              borderBottom: '1px solid rgba(255,255,255,0.1)',
+              overflow: 'hidden',
             }}
           >
             <Box
+              component="img"
+              src="/images/logo-smartpump.png"
+              alt="Logo SmartPump"
               sx={{
-                width: 34,
-                height: 34,
-                display: 'grid',
-                placeItems: 'center',
-                borderRadius: 2,
-                bgcolor: couleursInterface.primaire,
-                color: '#24324a',
-                transition: '0.25s',
-
-                '&:hover': {
-                  transform: 'rotate(8deg) scale(1.08)',
-                },
+                display: 'block',
+                width: '100%',
+                height: 120,
+                objectFit: 'contain',
+                mx: 'auto',
               }}
-            >
-              <WaterDropIcon sx={{ fontSize: 20 }} />
-            </Box>
-
-            <Box>
-              <Typography
-                sx={{
-                  fontSize: 16,
-                  lineHeight: 1.1,
-                  fontWeight: 800,
-                }}
-              >
-                SmartPump
-              </Typography>
-
-              <Typography
-                sx={{
-                  mt: 0.3,
-                  fontSize: 10.5,
-                  color: 'rgba(255,255,255,0.58)',
-                }}
-              >
-                Maintenance préventive
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Divider
-            sx={{
-              borderColor: 'rgba(255,255,255,0.08)',
-            }}
-          />
+            />
+          </Box>
 
           <Box sx={{ px: 1.2, py: 2 }}>
             <Typography
@@ -361,7 +699,7 @@ export default function DashboardPage({
                 gap: 0.4,
               }}
             >
-              {navigationPrincipale.map((item) => {
+              {navigationAutorisee.map((item) => {
                 const actif = elementActif === item.texte
 
                 return (
@@ -409,120 +747,50 @@ export default function DashboardPage({
                     </ListItemIcon>
                     <ListItemText
                       primary={
-                        <Typography
+                        <Box
                           sx={{
-                            fontSize: 13,
-                            fontWeight: actif ? 700 : 500,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 1,
                           }}
                         >
-                          {item.texte}
-                        </Typography>
+                          <Typography
+                            sx={{
+                              fontSize: 13,
+                              fontWeight: actif ? 700 : 500,
+                            }}
+                          >
+                            {item.texte}
+                          </Typography>
+
+                          {item.texte === 'Notifications' &&
+                            nombreNotificationsNonLues > 0 && (
+                              <Box
+                                component="span"
+                                sx={{
+                                  minWidth: 20,
+                                  height: 20,
+                                  px: 0.6,
+                                  borderRadius: '999px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  bgcolor: '#dc2626',
+                                  color: '#ffffff',
+                                  fontSize: 11,
+                                  lineHeight: 1,
+                                  fontWeight: 800,
+                                }}
+                              >
+                                {nombreNotificationsNonLues > 99
+                                  ? '99+'
+                                  : nombreNotificationsNonLues}
+                              </Box>
+                            )}
+                        </Box>
                       }
                     />
-                  </ListItemButton>
-                )
-              })}
-            </List>
-
-            <Typography
-              sx={{
-                px: 1.3,
-                mt: 2.5,
-                mb: 0.8,
-                fontSize: 10,
-                fontWeight: 700,
-                letterSpacing: 1,
-                color: 'rgba(255,255,255,0.40)',
-              }}
-            >
-              MAINTENANCE
-            </Typography>
-
-            <List
-              disablePadding
-              sx={{
-                display: 'grid',
-                gap: 0.4,
-              }}
-            >
-              {navigationMaintenance.map((item) => {
-                const actif = elementActif === item.texte
-
-                return (
-                  <ListItemButton
-                    key={item.texte}
-                    selected={actif}
-                    onClick={() =>
-                      setElementActif(item.texte)
-                    }
-                    sx={{
-                      minHeight: 38,
-                      px: 1.3,
-                      py: 0.6,
-                      borderRadius: 1.5,
-                      color: 'rgba(255,255,255,0.78)',
-                      transition: '0.22s',
-
-                      '& .MuiListItemIcon-root': {
-                        minWidth: 32,
-                        color: 'inherit',
-                      },
-
-                      '& .MuiSvgIcon-root': {
-                        fontSize: 17,
-                      },
-
-                      '&.Mui-selected': {
-                        color: '#24324a',
-                        bgcolor: couleursInterface.primaire,
-                      },
-
-                      '&.Mui-selected:hover': {
-                        bgcolor: couleursInterface.primaireClaire,
-                      },
-
-                      '&:hover': {
-                        color: '#ffffff',
-                        bgcolor: 'rgba(255,255,255,0.08)',
-                        transform: 'translateX(3px)',
-                      },
-                    }}
-                  >
-                    <ListItemIcon>
-                      {item.icone}
-                    </ListItemIcon>
-
-                    <ListItemText
-                      primary={
-                        <Typography
-                          sx={{
-                            fontSize: 13,
-                            fontWeight: actif ? 700 : 500,
-                          }}
-                        >
-                          {item.texte}
-                        </Typography>
-                      }
-                    />
-
-                    {item.notification && (
-                      <Box
-                        sx={{
-                          minWidth: 20,
-                          height: 20,
-                          px: 0.6,
-                          display: 'grid',
-                          placeItems: 'center',
-                          borderRadius: 10,
-                          bgcolor: couleursEtat.rouge,
-                          color: '#ffffff',
-                          fontSize: 10,
-                          fontWeight: 800,
-                        }}
-                      >
-                        {item.notification}
-                      </Box>
-                    )}
                   </ListItemButton>
                 )
               })}
@@ -572,7 +840,7 @@ export default function DashboardPage({
                       color: 'rgba(255,255,255,0.50)',
                     }}
                   >
-                    Administrateur
+                    {libelleRole[typeUtilisateur]}
                   </Typography>
                 </Box>
 
@@ -614,76 +882,151 @@ export default function DashboardPage({
               px: 2.5,
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              bgcolor: 'background.paper',
-              borderBottom: 1,
-              borderColor: 'divider',
+              width: '100%',
             }}
           >
-            <Box>
+            <Box
+              sx={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
               <Typography
                 sx={{
                   fontSize: 18,
-                  lineHeight: 1.2,
                   fontWeight: 800,
+                  color: 'text.primary',
                 }}
               >
-                {elementActif}
+              
               </Typography>
 
-              <Typography
-                color="text.secondary"
-                sx={{ mt: 0.3, fontSize: 11 }}
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  ml: 'auto',
+                  alignItems: 'center',
+                }}
               >
-                Vue d’ensemble de la maintenance
-              </Typography>
-            </Box>
+                {typeUtilisateur !== 'ADMINISTRATEUR' && (
+                <Tooltip title="Notifications">
+                  <IconButton
+                    size="small"
+                    onClick={() =>
+                      setElementActif('Notifications')
+                    }
+                    sx={{ position: 'relative' }}
+                  >
+                    <NotificationsIcon sx={{ fontSize: 19 }} />
 
-            <Stack
-              direction="row"
-              spacing={0.7}
-              sx={{ alignItems: 'center' }}
-            >
-              <Tooltip title="Notifications">
-                <IconButton size="small">
-                  <NotificationsIcon sx={{ fontSize: 19 }} />
-                </IconButton>
-              </Tooltip>
+                    {nombreNotificationsNonLues > 0 && (
+                      <Box
+                        component="span"
+                        sx={{
+                          position: 'absolute',
+                          top: -4,
+                          right: -6,
+                          minWidth: 17,
+                          height: 17,
+                          px: 0.4,
+                          borderRadius: '999px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: '#dc2626',
+                          color: '#ffffff',
+                          border: '2px solid',
+                          borderColor: 'background.paper',
+                          fontSize: 9,
+                          lineHeight: 1,
+                          fontWeight: 800,
+                        }}
+                      >
+                        {nombreNotificationsNonLues > 99
+                          ? '99+'
+                          : nombreNotificationsNonLues}
+                      </Box>
+                    )}
+                  </IconButton>
+                </Tooltip>
+                )}
 
-              <Tooltip
-                title={
-                  modeSombre
-                    ? 'Activer le mode clair'
-                    : 'Activer le mode sombre'
-                }
-              >
-                <IconButton
-                  size="small"
-                  onClick={changerTheme}
-                  sx={{
-                    bgcolor: 'action.hover',
-
-                    '&:hover': {
-                      bgcolor: 'primary.main',
-                      color: '#24324a',
-                      transform: 'rotate(15deg)',
-                    },
-                  }}
+                <Tooltip
+                  title={
+                    modeSombre
+                      ? 'Activer le mode clair'
+                      : 'Activer le mode sombre'
+                  }
                 >
-                  {modeSombre
-                    ? <LightModeIcon sx={{ fontSize: 19 }} />
-                    : <DarkModeIcon sx={{ fontSize: 19 }} />}
-                </IconButton>
-              </Tooltip>
-            </Stack>
+                  <IconButton
+                    size="small"
+                    onClick={changerTheme}
+                    sx={{
+                      bgcolor: 'action.hover',
+
+                      '&:hover': {
+                        bgcolor: 'primary.main',
+                        color: '#24324a',
+                        transform: 'rotate(15deg)',
+                      },
+                    }}
+                  >
+                    {modeSombre
+                      ? <LightModeIcon sx={{ fontSize: 19 }} />
+                      : <DarkModeIcon sx={{ fontSize: 19 }} />}
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Box>
           </Box>
 
-          {elementActif === 'Pompes' ? (
+          {elementActif === 'Notifications' ? (
+            <NotificationsPage
+              utilisateur={utilisateur}
+              onNombreNonLuChange={
+                setNombreNotificationsNonLues
+              }
+            />
+          ) : elementActif === 'Stations' ? (
             <Box sx={{ p: 2.5 }}>
-              <PompesPage />
+              <StationsPage utilisateur={utilisateur} />
             </Box>
-          ) : (
+          ) : elementActif === 'Pompes' ? (
             <Box sx={{ p: 2.5 }}>
+              <PompesPage utilisateur={utilisateur} />
+            </Box>
+          ) : elementActif === 'Anomalies' ? (
+            <AnomaliesPage utilisateur={utilisateur} />
+          ) : (
+            elementActif === 'Interventions' ||
+            elementActif === 'Mes interventions'
+          ) ? (
+            <InterventionsPage utilisateur={utilisateur} />
+          ) : elementActif === 'Utilisateurs' ? (
+            <UtilisateursPage />
+          ) : (
+            elementActif === 'Tournees' ||
+            elementActif === 'Mes tournees'
+          ) ? (
+            <TourneesPage utilisateur={utilisateur} />
+          ) : elementActif === 'Tableau de bord' ? (
+            <Box sx={{ p: 2.5 }}>
+              {chargementDashboard && (
+                <LinearProgress sx={{ mb: 2 }} />
+              )}
+
+              {erreurDashboard && (
+                <Typography
+                  color="error"
+                  sx={{ mb: 2, fontSize: 12 }}
+                >
+                  {erreurDashboard}
+                </Typography>
+              )}
+
               {/* Statistiques */}
               <Box
                 sx={{
@@ -779,6 +1122,7 @@ export default function DashboardPage({
                   gap: 2,
                 }}
               >
+                {/* Carte des interventions par statut */}
                 <Card sx={styleCarte}>
                   <CardContent
                     sx={{
@@ -786,138 +1130,101 @@ export default function DashboardPage({
                       '&:last-child': { pb: 2 },
                     }}
                   >
-                    <Stack
-                      direction="row"
+                    <Typography
                       sx={{
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
+                        fontSize: 14.5,
+                        fontWeight: 800,
                       }}
                     >
-                      <Box>
-                        <Typography
-                          sx={{
-                            fontSize: 14.5,
-                            fontWeight: 800,
-                          }}
-                        >
-                          Activité des interventions
-                        </Typography>
+                      Interventions par statut
+                    </Typography>
 
-                        <Typography
-                          color="text.secondary"
-                          sx={{ mt: 0.3, fontSize: 10.5 }}
-                        >
-                          Interventions détectées par jour
-                        </Typography>
-                      </Box>
-
-                      <Stack direction="row" spacing={0.5}>
-                        {['7J', '30J', '90J'].map((periode) => (
-                          <Chip
-                            key={periode}
-                            size="small"
-                            label={periode}
-                            sx={{
-                              height: 23,
-                              fontSize: 9.5,
-                              borderRadius: 1,
-                              bgcolor:
-                                periode === '7J'
-                                  ? 'primary.main'
-                                  : 'action.hover',
-                              color:
-                                periode === '7J'
-                                  ? '#24324a'
-                                  : 'text.secondary',
-                            }}
-                          />
-                        ))}
-                      </Stack>
-                    </Stack>
-
-                    <Box sx={{ mt: 2, height: 218 }}>
-                      <svg
-                        viewBox="0 0 700 230"
-                        width="100%"
-                        height="100%"
-                        preserveAspectRatio="none"
-                      >
-                        {[35, 80, 125, 170].map((y) => (
-                          <line
-                            key={y}
-                            x1="45"
-                            y1={y}
-                            x2="680"
-                            y2={y}
-                            stroke={
-                              modeSombre ? '#334155' : '#e5e7eb'
-                            }
-                            strokeWidth="1"
-                          />
-                        ))}
-
-                        <path
-                          d="M45 165 C110 150, 120 125, 190 128 S275 95, 340 105 S430 67, 500 75 S610 45, 680 60 L680 190 L45 190 Z"
-                          fill="#83bcff"
-                          fillOpacity="0.22"
-                        />
-
-                        <path
-                          d="M45 165 C110 150, 120 125, 190 128 S275 95, 340 105 S430 67, 500 75 S610 45, 680 60"
-                          fill="none"
-                          stroke="#568fcf"
-                          strokeWidth="3"
-                        />
-
-                        <path
-                          d="M45 180 C115 170, 130 155, 195 165 S280 138, 345 150 S435 118, 505 130 S610 95, 680 105"
-                          fill="none"
-                          stroke="#eccbd9"
-                          strokeWidth="3"
-                        />
-
-                        {[
-                          ['Lun', 45],
-                          ['Mar', 150],
-                          ['Mer', 255],
-                          ['Jeu', 360],
-                          ['Ven', 465],
-                          ['Sam', 570],
-                          ['Dim', 675],
-                        ].map(([jour, x]) => (
-                          <text
-                            key={jour}
-                            x={x}
-                            y="215"
-                            textAnchor="middle"
-                            fill={
-                              modeSombre ? '#94a3b8' : '#64748b'
-                            }
-                            fontSize="10"
-                          >
-                            {jour}
-                          </text>
-                        ))}
-                      </svg>
-                    </Box>
-
-                    <Stack
-                      direction="row"
-                      spacing={2}
-                      sx={{
-                        mt: 0.5,
-                        justifyContent: 'center',
-                      }}
+                    <Typography
+                      color="text.secondary"
+                      sx={{ mt: 0.3, fontSize: 10.5 }}
                     >
-                      <Legende
-                        couleur="#568fcf"
-                        texte="Planifiées"
-                      />
+                      Répartition réelle de{' '}
+                      {interventionsDashboard.length}{' '}
+                      intervention
+                      {interventionsDashboard.length > 1 ? 's' : ''}
+                    </Typography>
 
-                      <Legende
-                        couleur="#eccbd9"
-                        texte="Terminées"
-                      />
+                    <Stack spacing={2.2} sx={{ mt: 3 }}>
+                      {repartitionInterventions.map((element) => {
+                        const pourcentage =
+                          interventionsDashboard.length === 0
+                            ? 0
+                            : Math.round(
+                                (element.nombre
+                                  / interventionsDashboard.length)
+                                  * 100,
+                              )
+
+                        return (
+                          <Box key={element.statut}>
+                            <Stack
+                              direction="row"
+                              sx={{
+                                mb: 0.7,
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                sx={{ alignItems: 'center' }}
+                              >
+                                <Box
+                                  sx={{
+                                    width: 9,
+                                    height: 9,
+                                    borderRadius: '50%',
+                                    bgcolor: element.couleur,
+                                  }}
+                                />
+
+                                <Typography
+                                  sx={{
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {element.libelle}
+                                </Typography>
+                              </Stack>
+
+                              <Typography
+                                sx={{
+                                  fontSize: 12,
+                                  fontWeight: 800,
+                                }}
+                              >
+                                {element.nombre}
+                              </Typography>
+                            </Stack>
+
+                            <Box
+                              sx={{
+                                height: 8,
+                                overflow: 'hidden',
+                                borderRadius: 10,
+                                bgcolor: 'action.hover',
+                              }}
+                            >
+                              <Box
+                                sx={{
+                                  width: `${pourcentage}%`,
+                                  height: '100%',
+                                  borderRadius: 10,
+                                  bgcolor: element.couleur,
+                                  transition: 'width 0.3s',
+                                }}
+                              />
+                            </Box>
+                          </Box>
+                        )
+                      })}
                     </Stack>
                   </CardContent>
                 </Card>
@@ -935,14 +1242,14 @@ export default function DashboardPage({
                         fontWeight: 800,
                       }}
                     >
-                      État des pompes
+                      Etat des pompes
                     </Typography>
 
                     <Typography
                       color="text.secondary"
                       sx={{ mt: 0.3, fontSize: 10.5 }}
                     >
-                      Répartition des 24 équipements
+                      Repartition des {pompesDashboard.length} equipements
                     </Typography>
 
                     <Stack spacing={2} sx={{ mt: 2.5 }}>
@@ -1023,7 +1330,18 @@ export default function DashboardPage({
                   gap: 2,
                 }}
               >
-                <Card sx={styleCarte}>
+                <Card
+                  sx={{
+                    ...styleCarte,
+                    cursor: 'pointer',
+                    transition: 'transform 0.2s, box-shadow 0.2s',
+                    '&:hover': {
+                      transform: 'translateY(-2px)',
+                      boxShadow: 4,
+                    },
+                  }}
+                  onClick={() => setElementActif('Anomalies')}
+                >
                   <CardContent
                     sx={{
                       p: 2,
@@ -1036,27 +1354,31 @@ export default function DashboardPage({
                         fontWeight: 800,
                       }}
                     >
-                      Anomalies récentes
+                      Anomalies recentes
                     </Typography>
 
                     <Stack spacing={1} sx={{ mt: 1.5 }}>
                       {anomaliesRecentes.map((anomalie) => (
                         <Box
-                          key={anomalie.titre}
+                          key={anomalie.id}
                           sx={{
                             p: 1.3,
                             borderRadius: 1.7,
-                            border: `1px solid ${anomalie.couleur}20`,
+                            border: `1px solid ${couleursEtat.rouge}20`,
                             bgcolor: modeSombre
-                              ? `${anomalie.couleur}12`
-                              : anomalie.fond,
+                              ? `${couleursEtat.rouge}12`
+                              : '#fff1f2',
                             cursor: 'pointer',
                             transition: '0.22s',
 
                             '&:hover': {
                               transform: 'translateX(4px)',
-                              borderColor: anomalie.couleur,
+                              borderColor: couleursEtat.rouge,
                             },
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setElementActif('Anomalies')
                           }}
                         >
                           <Stack
@@ -1074,14 +1396,14 @@ export default function DashboardPage({
                                 placeItems: 'center',
                                 borderRadius: '50%',
                                 color: '#ffffff',
-                                bgcolor: anomalie.couleur,
+                                bgcolor: couleursEtat.rouge,
 
                                 '& .MuiSvgIcon-root': {
                                   fontSize: 16,
                                 },
                               }}
                             >
-                              {anomalie.icone}
+                              <ReportProblemIcon />
                             </Box>
 
                             <Box>
@@ -1105,7 +1427,7 @@ export default function DashboardPage({
                                 color="text.secondary"
                                 sx={{ mt: 0.3, fontSize: 9 }}
                               >
-                                {anomalie.date}
+                                {anomalie.dateDetection}
                               </Typography>
                             </Box>
                           </Stack>
@@ -1115,7 +1437,18 @@ export default function DashboardPage({
                   </CardContent>
                 </Card>
 
-                <Card sx={styleCarte}>
+                <Card
+                  sx={{
+                    ...styleCarte,
+                    cursor: 'pointer',
+                    transition: 'transform 0.2s, box-shadow 0.2s',
+                    '&:hover': {
+                      transform: 'translateY(-2px)',
+                      boxShadow: 4,
+                    },
+                  }}
+                  onClick={() => setElementActif('Interventions')}
+                >
                   <CardContent
                     sx={{
                       p: 2,
@@ -1128,128 +1461,113 @@ export default function DashboardPage({
                         fontWeight: 800,
                       }}
                     >
-                      Interventions en cours
+                      Prochaines interventions planifiées
+                    </Typography>
+
+                    <Typography
+                      color="text.secondary"
+                      sx={{ mt: 0.3, fontSize: 10.5 }}
+                    >
+                      Interventions à venir
                     </Typography>
 
                     <Stack spacing={1} sx={{ mt: 1.5 }}>
-                      {interventions.map((intervention) => (
-                        <Box
-                          key={intervention.titre}
-                          sx={{
-                            p: 1.3,
-                            border: 1,
-                            borderColor: 'divider',
-                            borderRadius: 1.7,
-                            cursor: 'pointer',
-                            transition: '0.22s',
-
-                            '&:hover': {
-                              transform: 'translateY(-2px)',
-                              borderColor: intervention.couleur,
-                            },
-                          }}
+                      {prochainesInterventions.length === 0 ? (
+                        <Typography
+                          color="text.secondary"
+                          sx={{ py: 2, textAlign: 'center', fontSize: 13 }}
                         >
-                          <Stack
-                            direction="row"
+                          Aucune intervention planifiée
+                        </Typography>
+                      ) : (
+                        prochainesInterventions.map((intervention) => (
+                          <Box
+                            key={intervention.id}
                             sx={{
-                              alignItems: 'flex-start',
-                              justifyContent: 'space-between',
-                            }}
-                          >
-                            <Box>
-                              <Typography
-                                sx={{
-                                  fontSize: 12,
-                                  fontWeight: 800,
-                                }}
-                              >
-                                {intervention.titre}
-                              </Typography>
+                              p: 1.3,
+                              border: 1,
+                              borderColor: 'divider',
+                              borderRadius: 1.7,
+                              cursor: 'pointer',
+                              transition: '0.22s',
 
-                              <Typography
-                                color="text.secondary"
-                                sx={{ mt: 0.25, fontSize: 10 }}
-                              >
-                                {intervention.description}
-                              </Typography>
-                            </Box>
-
-                            <Chip
-                              size="small"
-                              label={intervention.statut}
-                              sx={{
-                                height: 19,
-                                fontSize: 8.5,
-                                color: intervention.couleur,
-                                bgcolor:
-                                  `${intervention.couleur}18`,
-                              }}
-                            />
-                          </Stack>
-
-                          <LinearProgress
-                            variant="determinate"
-                            value={intervention.progression}
-                            sx={{
-                              mt: 1.2,
-                              height: 5,
-                              borderRadius: 5,
-                              bgcolor: 'action.hover',
-
-                              '& .MuiLinearProgress-bar': {
-                                borderRadius: 5,
-                                bgcolor: intervention.couleur,
+                              '&:hover': {
+                                transform: 'translateY(-2px)',
+                                borderColor: couleursEtat.bleu,
                               },
                             }}
-                          />
-
-                          <Typography
-                            color="text.secondary"
-                            sx={{ mt: 0.6, fontSize: 9 }}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setElementActif('Interventions')
+                            }}
                           >
-                            {intervention.progression}% terminé
-                          </Typography>
-                        </Box>
-                      ))}
+                            <Stack
+                              direction="row"
+                              sx={{
+                                alignItems: 'flex-start',
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <Box>
+                                <Typography
+                                  sx={{
+                                    fontSize: 12,
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  {intervention.titre}
+                                </Typography>
+
+                                <Typography
+                                  color="text.secondary"
+                                  sx={{ mt: 0.25, fontSize: 10 }}
+                                >
+                                  {intervention.description}
+                                </Typography>
+
+                                <Typography
+                                  color="text.secondary"
+                                  sx={{ mt: 0.3, fontSize: 9 }}
+                                >
+                                  Prévue le : {convertirEnDate(intervention.datePrevue)?.toLocaleDateString('fr-FR')}
+                                </Typography>
+                              </Box>
+
+                              <Chip
+                                size="small"
+                                label="Planifiée"
+                                sx={{
+                                  height: 19,
+                                  fontSize: 8.5,
+                                  color: '#3b82f6',
+                                  bgcolor: '#3b82f618',
+                                }}
+                              />
+                            </Stack>
+                          </Box>
+                        ))
+                      )}
                     </Stack>
                   </CardContent>
                 </Card>
               </Box>
             </Box>
+          ) : (
+            <Box sx={{ p: 2.5 }}>
+              <Card sx={styleCarte}>
+                <CardContent sx={{ p: 3 }}>
+                  <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>
+                    {elementActif}
+                  </Typography>
+                  <Typography color="text.secondary">
+                    Page en cours de developpement
+                  </Typography>
+                </CardContent>
+              </Card>
+            </Box>
           )}
         </Box>
       </Box>
     </ThemeProvider>
-  )
-}
-
-interface LegendeProps {
-  couleur: string
-  texte: string
-}
-
-function Legende({ couleur, texte }: LegendeProps) {
-  return (
-    <Stack
-      direction="row"
-      spacing={0.6}
-      sx={{ alignItems: 'center' }}
-    >
-      <Box
-        sx={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          bgcolor: couleur,
-        }}
-      />
-
-      <Typography
-        color="text.secondary"
-        sx={{ fontSize: 9.5 }}
-      >
-        {texte}
-      </Typography>
-    </Stack>
   )
 }

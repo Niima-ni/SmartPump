@@ -10,6 +10,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import ma.smartpump.station.entity.StationPompage;
 
@@ -65,13 +66,60 @@ public class Pompe {
     private EtatPompe etatPompe;
 
     @Column(
-        name = "duree_fonctionnement",
+        name = "type_pompe",
+        nullable = false,
+        length = 100
+    )
+    private String typePompe;
+
+    @Column(
+        name = "duree_maximale_heures",
         nullable = false
     )
-    private Double dureeFonctionnement;
+    private Double dureeMaximaleHeures;
 
-    @Column(name = "debit", nullable = false)
-    private Double debit;
+    @Column(
+        name = "heures_fonctionnement_actuelles",
+        nullable = false
+    )
+    private Double heuresFonctionnementActuelles = 0.0;
+
+    @Column(
+        name = "seuil_preventif_heures",
+        nullable = false
+    )
+    private Double seuilPreventifHeures;
+
+    @Column(
+        name = "debit_nominal",
+        nullable = false
+    )
+    private Double debitNominal;
+
+    @Column(
+        name = "frequence_maintenance_jours",
+        nullable = false
+    )
+    private Integer frequenceMaintenanceJours;
+
+    @Column(name = "photo_nom", length = 255)
+    private String photoNom;
+
+    @Column(name = "date_retrait")
+    private LocalDate dateRetrait;
+
+    @Column(
+        name = "motif_remplacement",
+        length = 500
+    )
+    private String motifRemplacement;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(
+        name = "id_pompe_remplacement",
+        unique = true
+    )
+    private Pompe remplaceePar;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(
@@ -141,22 +189,96 @@ public class Pompe {
         this.etatPompe = etatPompe;
     }
 
-    public Double getDureeFonctionnement() {
-        return dureeFonctionnement;
+    public String getTypePompe() {
+        return typePompe;
     }
 
-    public void setDureeFonctionnement(
-        Double dureeFonctionnement
+    public void setTypePompe(String typePompe) {
+        this.typePompe = typePompe;
+    }
+
+    public Double getDureeMaximaleHeures() {
+        return dureeMaximaleHeures;
+    }
+
+    public void setDureeMaximaleHeures(
+        Double dureeMaximaleHeures
     ) {
-        this.dureeFonctionnement = dureeFonctionnement;
+        this.dureeMaximaleHeures = dureeMaximaleHeures;
     }
 
-    public Double getDebit() {
-        return debit;
+    public Double getHeuresFonctionnementActuelles() {
+        return heuresFonctionnementActuelles;
     }
 
-    public void setDebit(Double debit) {
-        this.debit = debit;
+    public void setHeuresFonctionnementActuelles(
+        Double heuresFonctionnementActuelles
+    ) {
+        this.heuresFonctionnementActuelles =
+            heuresFonctionnementActuelles;
+    }
+
+    public Double getSeuilPreventifHeures() {
+        return seuilPreventifHeures;
+    }
+
+    public void setSeuilPreventifHeures(
+        Double seuilPreventifHeures
+    ) {
+        this.seuilPreventifHeures = seuilPreventifHeures;
+    }
+
+    public Double getDebitNominal() {
+        return debitNominal;
+    }
+
+    public void setDebitNominal(Double debitNominal) {
+        this.debitNominal = debitNominal;
+    }
+
+    public Integer getFrequenceMaintenanceJours() {
+        return frequenceMaintenanceJours;
+    }
+
+    public void setFrequenceMaintenanceJours(
+        Integer frequenceMaintenanceJours
+    ) {
+        this.frequenceMaintenanceJours =
+            frequenceMaintenanceJours;
+    }
+
+    public String getPhotoNom() {
+        return photoNom;
+    }
+
+    public void setPhotoNom(String photoNom) {
+        this.photoNom = photoNom;
+    }
+
+    public LocalDate getDateRetrait() {
+        return dateRetrait;
+    }
+
+    public void setDateRetrait(LocalDate dateRetrait) {
+        this.dateRetrait = dateRetrait;
+    }
+
+    public String getMotifRemplacement() {
+        return motifRemplacement;
+    }
+
+    public void setMotifRemplacement(
+        String motifRemplacement
+    ) {
+        this.motifRemplacement = motifRemplacement;
+    }
+
+    public Pompe getRemplaceePar() {
+        return remplaceePar;
+    }
+
+    public void setRemplaceePar(Pompe remplaceePar) {
+        this.remplaceePar = remplaceePar;
     }
 
     public StationPompage getStation() {

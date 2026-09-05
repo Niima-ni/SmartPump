@@ -4,13 +4,18 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import ma.smartpump.pompe.dto.PompeCreationRequest;
+import ma.smartpump.pompe.dto.PompeRemplacementRequest;
 import ma.smartpump.pompe.dto.PompeResponse;
+import ma.smartpump.pompe.entity.EtatPompe;
 import ma.smartpump.pompe.entity.Pompe;
 import ma.smartpump.pompe.mapper.PompeMapper;
 import ma.smartpump.pompe.repository.PompeRepository;
 import ma.smartpump.station.entity.StationPompage;
 import ma.smartpump.station.repository.StationRepository;
+import ma.smartpump.anomalie.repository.AnomalieRepository;
+import ma.smartpump.notification.service.NotificationService;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @ApplicationScoped
@@ -25,8 +30,40 @@ public class PompeService {
     @Inject
     private PompeMapper pompeMapper;
 
-    public List<PompeResponse> listerToutes() {
-        return pompeRepository.trouverToutes()
+    @Inject
+    private PompePhotoService pompePhotoService;
+
+    @Inject
+    private AnomalieRepository anomalieRepository;
+
+    @Inject
+    private NotificationService notificationService;
+
+    public List<PompeResponse> lister(
+        Long stationId,
+        boolean activesSeulement
+    ) {
+        List<Pompe> pompes;
+
+        if (stationId == null) {
+            pompes = activesSeulement
+                ? pompeRepository.trouverToutesActives()
+                : pompeRepository.trouverToutes();
+        } else {
+            if (stationId <= 0) {
+                throw new IllegalArgumentException(
+                    "L'identifiant de la station est invalide"
+                );
+            }
+
+            obtenirStation(stationId);
+
+            pompes = activesSeulement
+                ? pompeRepository.trouverActivesParStationId(stationId)
+                : pompeRepository.trouverParStationId(stationId);
+        }
+
+        return pompes
             .stream()
             .map(pompeMapper::versResponse)
             .toList();
@@ -95,8 +132,153 @@ public class PompeService {
     }
 
     @Transactional
+    public PompeResponse remplacer(
+        Long anciennePompeId,
+        PompeRemplacementRequest request
+    ) {
+        Pompe anciennePompe =
+            obtenirPompe(anciennePompeId);
+
+        if (
+            anciennePompe.getEtatPompe()
+                == EtatPompe.REMPLACEE
+        ) {
+            throw new IllegalArgumentException(
+                "Cette pompe a déjà été remplacée"
+            );
+        }
+
+        if (
+            anciennePompe.getEtatPompe()
+                != EtatPompe.A_SURVEILLER
+            && anciennePompe.getEtatPompe()
+                != EtatPompe.HORS_SERVICE
+        ) {
+            throw new IllegalArgumentException(
+                "Seule une pompe à surveiller ou hors service "
+                    + "peut être remplacée"
+            );
+        }
+
+        PompeCreationRequest nouvelleRequest =
+            request.getNouvellePompe();
+
+        if (
+            pompeRepository.existeParNumero(
+                nouvelleRequest.getNumeroPompe()
+            )
+        ) {
+            throw new IllegalArgumentException(
+                "Une pompe avec ce numéro existe déjà"
+            );
+        }
+
+        if (
+            !anciennePompe.getStation().getId()
+                .equals(nouvelleRequest.getStationId())
+        ) {
+            throw new IllegalArgumentException(
+                "La nouvelle pompe doit appartenir à la même station"
+            );
+        }
+
+        StationPompage station =
+            anciennePompe.getStation();
+
+        Pompe nouvellePompe =
+            pompeMapper.versEntity(
+                nouvelleRequest,
+                station
+            );
+
+        nouvellePompe.setEtatPompe(
+            EtatPompe.FONCTIONNELLE
+        );
+
+        nouvellePompe.setHeuresFonctionnementActuelles(
+            0.0
+        );
+
+        pompeRepository.enregistrer(nouvellePompe);
+
+        anciennePompe.setEtatPompe(
+            EtatPompe.REMPLACEE
+        );
+
+        anciennePompe.setDateRetrait(
+            LocalDate.now()
+        );
+
+        anciennePompe.setMotifRemplacement(
+            request.getMotifRemplacement().trim()
+        );
+
+        anciennePompe.setRemplaceePar(
+            nouvellePompe
+        );
+
+        anomalieRepository.traiterNonTraiteesPourPompe(
+            anciennePompe.getId()
+        );
+
+        notificationService.supprimerPourPompe(
+            anciennePompe.getId()
+        );
+
+        return pompeMapper.versResponse(
+            nouvellePompe
+        );
+    }
+
+    @Transactional
+    public PompeResponse enregistrerPhoto(
+        Long id,
+        byte[] contenu,
+        String typeContenu
+    ) {
+        Pompe pompe = obtenirPompe(id);
+
+        String anciennePhoto = pompe.getPhotoNom();
+
+        String nouveauNom = pompePhotoService.enregistrer(
+            contenu,
+            typeContenu
+        );
+
+        pompe.setPhotoNom(nouveauNom);
+
+        if (anciennePhoto != null) {
+            pompePhotoService.supprimerSiExiste(
+                anciennePhoto
+            );
+        }
+
+        return pompeMapper.versResponse(pompe);
+    }
+
+    public byte[] lirePhoto(Long id) {
+        Pompe pompe = obtenirPompe(id);
+        return pompePhotoService.lire(pompe.getPhotoNom());
+    }
+
+    public String obtenirTypePhoto(Long id) {
+        Pompe pompe = obtenirPompe(id);
+
+        return pompePhotoService.obtenirTypeContenu(
+            pompe.getPhotoNom()
+        );
+    }
+
+    @Transactional
     public void supprimer(Long id) {
         Pompe pompe = obtenirPompe(id);
+
+        notificationService.supprimerPourPompe(id);
+
+        pompePhotoService.supprimerSiExiste(
+            pompe.getPhotoNom()
+        );
+
         pompeRepository.supprimer(pompe);
     }
 

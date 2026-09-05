@@ -7,3 +7,16 @@ export const api = axios.create({
   },
   timeout: 10000,
 })
+
+api.interceptors.request.use((configuration) => {
+  const token = localStorage.getItem(
+    'smartpump-token',
+  )
+
+  if (token) {
+    configuration.headers.Authorization =
+      `Bearer ${token}`
+  }
+
+  return configuration
+})

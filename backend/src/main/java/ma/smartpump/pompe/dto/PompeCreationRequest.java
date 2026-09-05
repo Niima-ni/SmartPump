@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import ma.smartpump.pompe.entity.EtatPompe;
 
@@ -12,57 +11,106 @@ import java.time.LocalDate;
 
 public class PompeCreationRequest {
 
-    @NotBlank(message = "Le numero de la pompe est obligatoire")
+    @NotBlank(
+        message = "Le numero de la pompe est obligatoire"
+    )
     @Size(
         max = 50,
-        message = "Le numero ne doit pas depasser 50 caracteres"
+        message =
+            "Le numero ne doit pas depasser 50 caracteres"
     )
     private String numeroPompe;
 
-    @NotBlank(message = "Le nom de la pompe est obligatoire")
+    @NotBlank(
+        message = "Le nom de la pompe est obligatoire"
+    )
     @Size(
         max = 100,
-        message = "Le nom ne doit pas depasser 100 caracteres"
+        message =
+            "Le nom ne doit pas depasser 100 caracteres"
     )
     private String nomPompe;
 
-    @NotBlank(message = "La marque est obligatoire")
+    @NotBlank(
+        message = "La marque est obligatoire"
+    )
     @Size(
         max = 100,
-        message = "La marque ne doit pas depasser 100 caracteres"
+        message =
+            "La marque ne doit pas depasser 100 caracteres"
     )
     private String marque;
 
-    @NotBlank(message = "Le modele est obligatoire")
+    @NotBlank(
+        message = "Le modele est obligatoire"
+    )
     @Size(
         max = 100,
-        message = "Le modele ne doit pas depasser 100 caracteres"
+        message =
+            "Le modele ne doit pas depasser 100 caracteres"
     )
     private String modele;
 
-    @NotNull(message = "La date d'installation est obligatoire")
+    @NotBlank(
+        message = "Le type de pompe est obligatoire"
+    )
+    @Size(
+        max = 100,
+        message =
+            "Le type ne doit pas depasser 100 caracteres"
+    )
+    private String typePompe;
+
+    @NotNull(
+        message =
+            "La date d'installation est obligatoire"
+    )
     @PastOrPresent(
-        message = "La date d'installation ne peut pas etre future"
+        message =
+            "La date d'installation ne peut pas etre future"
     )
     private LocalDate dateInstallation;
 
-    @NotNull(message = "L'etat de la pompe est obligatoire")
+    @NotNull(
+        message = "L'etat de la pompe est obligatoire"
+    )
     private EtatPompe etatPompe;
 
     @NotNull(
-        message = "La duree de fonctionnement est obligatoire"
+        message = "La duree maximale est obligatoire"
     )
-    @PositiveOrZero(
-        message = "La duree de fonctionnement doit etre positive ou nulle"
+    @Positive(
+        message =
+            "La duree maximale doit etre superieure a zero"
     )
-    private Double dureeFonctionnement;
+    private Double dureeMaximaleHeures;
 
-    @NotNull(message = "Le debit est obligatoire")
-    @Positive(message = "Le debit doit etre superieur a zero")
-    private Double debit;
+    @NotNull(
+        message = "Le debit nominal est obligatoire"
+    )
+    @Positive(
+        message =
+            "Le debit nominal doit etre superieur a zero"
+    )
+    private Double debitNominal;
 
-    @NotNull(message = "La station est obligatoire")
-    @Positive(message = "L'identifiant de la station est invalide")
+    @NotNull(
+        message =
+            "La frequence de maintenance est obligatoire"
+    )
+    @Positive(
+        message =
+            "La frequence doit etre superieure a zero"
+    )
+    private Integer frequenceMaintenanceJours;
+
+    @NotNull(
+        message = "La station est obligatoire"
+    )
+    @Positive(
+        message =
+            "L'identifiant de la station est invalide"
+    )
     private Long stationId;
 
     public String getNumeroPompe() {
@@ -97,6 +145,14 @@ public class PompeCreationRequest {
         this.modele = modele;
     }
 
+    public String getTypePompe() {
+        return typePompe;
+    }
+
+    public void setTypePompe(String typePompe) {
+        this.typePompe = typePompe;
+    }
+
     public LocalDate getDateInstallation() {
         return dateInstallation;
     }
@@ -115,22 +171,36 @@ public class PompeCreationRequest {
         this.etatPompe = etatPompe;
     }
 
-    public Double getDureeFonctionnement() {
-        return dureeFonctionnement;
+    public Double getDureeMaximaleHeures() {
+        return dureeMaximaleHeures;
     }
 
-    public void setDureeFonctionnement(
-        Double dureeFonctionnement
+    public void setDureeMaximaleHeures(
+        Double dureeMaximaleHeures
     ) {
-        this.dureeFonctionnement = dureeFonctionnement;
+        this.dureeMaximaleHeures =
+            dureeMaximaleHeures;
     }
 
-    public Double getDebit() {
-        return debit;
+    public Double getDebitNominal() {
+        return debitNominal;
     }
 
-    public void setDebit(Double debit) {
-        this.debit = debit;
+    public void setDebitNominal(
+        Double debitNominal
+    ) {
+        this.debitNominal = debitNominal;
+    }
+
+    public Integer getFrequenceMaintenanceJours() {
+        return frequenceMaintenanceJours;
+    }
+
+    public void setFrequenceMaintenanceJours(
+        Integer frequenceMaintenanceJours
+    ) {
+        this.frequenceMaintenanceJours =
+            frequenceMaintenanceJours;
     }
 
     public Long getStationId() {

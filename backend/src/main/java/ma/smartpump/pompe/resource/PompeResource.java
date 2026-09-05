@@ -5,14 +5,17 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import ma.smartpump.pompe.dto.PompeCreationRequest;
+import ma.smartpump.pompe.dto.PompeRemplacementRequest;
 import ma.smartpump.pompe.dto.PompeResponse;
 import ma.smartpump.pompe.service.PompeService;
 
@@ -27,8 +30,11 @@ public class PompeResource {
     private PompeService pompeService;
 
     @GET
-    public List<PompeResponse> listerToutes() {
-        return pompeService.listerToutes();
+    public List<PompeResponse> lister(
+        @QueryParam("stationId") Long stationId,
+        @QueryParam("activesSeulement") boolean activesSeulement
+    ) {
+        return pompeService.lister(stationId, activesSeulement);
     }
 
     @GET
@@ -59,6 +65,54 @@ public class PompeResource {
         @Valid PompeCreationRequest request
     ) {
         return pompeService.modifier(id, request);
+    }
+
+    @POST
+    @Path("/{id}/photo")
+    @Consumes({
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    })
+    public PompeResponse ajouterPhoto(
+        @PathParam("id") Long id,
+        byte[] contenu,
+        @HeaderParam("Content-Type") String typeContenu
+    ) {
+        return pompeService.enregistrerPhoto(
+            id,
+            contenu,
+            typeContenu
+        );
+    }
+
+    @GET
+    @Path("/{id}/photo")
+    @Produces({
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+    })
+    public Response afficherPhoto(
+        @PathParam("id") Long id
+    ) {
+        byte[] contenu = pompeService.lirePhoto(id);
+        String typeContenu =
+            pompeService.obtenirTypePhoto(id);
+
+        return Response
+            .ok(contenu)
+            .type(typeContenu)
+            .build();
+    }
+
+    @POST
+    @Path("/{id}/remplacement")
+    public PompeResponse remplacer(
+        @PathParam("id") Long id,
+        @Valid PompeRemplacementRequest request
+    ) {
+        return pompeService.remplacer(id, request);
     }
 
     @DELETE

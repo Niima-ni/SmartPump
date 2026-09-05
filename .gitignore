@@ -27,3 +27,12 @@ uploads/
 # Configuration locale et secrets
 .env
 *.local
+
+# Archives et sauvegardes temporaires
+*.zip
+*.rar
+*.7z
+InterventionService-casse.java
+
+# Fichier temporaire
+backend/code

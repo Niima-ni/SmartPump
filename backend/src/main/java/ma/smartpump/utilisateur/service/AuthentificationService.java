@@ -3,6 +3,7 @@ package ma.smartpump.utilisateur.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import ma.smartpump.common.exception.AuthentificationException;
+import ma.smartpump.securite.JwtService;
 import ma.smartpump.utilisateur.dto.ConnexionRequest;
 import ma.smartpump.utilisateur.dto.ConnexionResponse;
 import ma.smartpump.utilisateur.entity.Utilisateur;
@@ -18,6 +19,9 @@ public class AuthentificationService {
 
     @Inject
     private UtilisateurMapper utilisateurMapper;
+
+    @Inject
+    private JwtService jwtService;
 
     public ConnexionResponse connecter(ConnexionRequest request) {
         String emailNormalise = request
@@ -50,9 +54,12 @@ public class AuthentificationService {
             );
         }
 
+        String token = jwtService.generer(utilisateur);
+
         return new ConnexionResponse(
-                "Connexion réussie",
-                utilisateurMapper.versResponse(utilisateur)
+                "Connexion reussie",
+                utilisateurMapper.versResponse(utilisateur),
+                token
         );
     }
 }

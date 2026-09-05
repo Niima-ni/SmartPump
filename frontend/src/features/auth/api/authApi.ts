@@ -12,5 +12,10 @@ export async function connecter(
     informations,
   )
 
+  localStorage.setItem(
+    'smartpump-token',
+    response.data.token,
+  )
+
   return response.data
 }

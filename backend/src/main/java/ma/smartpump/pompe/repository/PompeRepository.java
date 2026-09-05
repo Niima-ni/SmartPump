@@ -4,6 +4,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import ma.smartpump.pompe.entity.Pompe;
+import ma.smartpump.pompe.entity.EtatPompe;
 
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,55 @@ public class PompeRepository {
             """,
             Pompe.class
         ).getResultList();
+    }
+
+    public List<Pompe> trouverToutesActives() {
+        return entityManager.createQuery(
+            """
+            SELECT p FROM Pompe p
+            JOIN FETCH p.station
+            WHERE p.etatPompe <> :etatRemplacee
+            ORDER BY p.numeroPompe
+            """, Pompe.class
+        )
+        .setParameter("etatRemplacee", EtatPompe.REMPLACEE)
+        .getResultList();
+    }
+
+    public List<Pompe> trouverActivesParStationId(Long stationId) {
+        return entityManager.createQuery(
+            """
+            SELECT p FROM Pompe p
+            JOIN FETCH p.station
+            WHERE p.station.id = :stationId
+              AND p.etatPompe <> :etatRemplacee
+            ORDER BY p.numeroPompe
+            """, Pompe.class
+        )
+        .setParameter("stationId", stationId)
+        .setParameter("etatRemplacee", EtatPompe.REMPLACEE)
+        .getResultList();
+    }
+
+    public List<Pompe> trouverParStationId(
+        Long stationId
+    ) {
+        return entityManager.createQuery(
+            """
+            SELECT p
+            FROM Pompe p
+            JOIN FETCH p.station
+            WHERE p.station.id = :stationId
+            ORDER BY p.numeroPompe
+            """,
+            Pompe.class
+        )
+        .setParameter("stationId", stationId)
+        .getResultList();
+    }
+
+    public List<Pompe> trouverParStation(Long stationId) {
+        return trouverActivesParStationId(stationId);
     }
 
     public Optional<Pompe> trouverParId(Long id) {

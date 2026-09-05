@@ -33,32 +33,104 @@ import AddIcon from '@mui/icons-material/Add'
 import SearchIcon from '@mui/icons-material/Search'
 import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
+import VisibilityIcon from '@mui/icons-material/Visibility'
 import PrecisionManufacturingIcon from '@mui/icons-material/PrecisionManufacturing'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz'
+import axios from 'axios'
 import {
+  ajouterPhotoPompe,
   creerPompe,
   listerPompes,
   listerStations,
   modifierPompe,
+  remplacerPompe,
   supprimerPompe,
 } from '../api/pompeApi'
 import type {
   EtatPompe,
   Pompe,
+  PompeRemplacementRequest,
   PompeRequest,
   Station,
 } from '../types/pompe.types'
+import type { UtilisateurConnecte } from '../../auth/types/auth.types'
+
+interface PompesPageProps {
+  utilisateur: UtilisateurConnecte
+}
 
 const formulaireInitial: PompeRequest = {
   numeroPompe: '',
   nomPompe: '',
+  typePompe: '',
   marque: '',
   modele: '',
   dateInstallation: '',
   etatPompe: 'FONCTIONNELLE',
-  dureeFonctionnement: 0,
-  debit: 0,
+  dureeMaximaleHeures: 0,
+  debitNominal: 0,
+  frequenceMaintenanceJours: 30,
   stationId: 0,
+}
+
+function extraireDate(
+  valeur: unknown,
+): [number, number, number] | null {
+  if (Array.isArray(valeur) && valeur.length >= 3) {
+    const [annee, mois, jour] = valeur.map(Number)
+
+    if (
+      Number.isFinite(annee) &&
+      Number.isFinite(mois) &&
+      Number.isFinite(jour)
+    ) {
+      return [annee, mois, jour]
+    }
+  }
+
+  if (typeof valeur === 'string' && valeur.trim()) {
+    const resultat = valeur
+      .trim()
+      .match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+
+    if (resultat) {
+      return [
+        Number(resultat[1]),
+        Number(resultat[2]),
+        Number(resultat[3]),
+      ]
+    }
+  }
+
+  return null
+}
+
+function formaterDatePourChamp(valeur: unknown): string {
+  const date = extraireDate(valeur)
+
+  if (!date) {
+    return ''
+  }
+
+  const [annee, mois, jour] = date
+
+  return `${annee}-${String(mois).padStart(
+    2,
+    '0',
+  )}-${String(jour).padStart(2, '0')}`
+}
+
+function afficherDate(valeur: unknown): string {
+  const date = extraireDate(valeur)
+
+  if (!date) {
+    return 'Non renseignée'
+  }
+
+  const [annee, mois, jour] = date
+
+  return `${annee}/${mois}/${jour}`
 }
 
 const informationsEtat: Record<
@@ -89,9 +161,20 @@ const informationsEtat: Record<
     couleur: '#dc2626',
     fond: '#fee2e2',
   },
+  REMPLACEE: {
+    libelle: 'Remplacée',
+    couleur: '#64748b',
+    fond: '#e2e8f0',
+  },
 }
 
-export default function PompesPage() {
+export default function PompesPage({
+  utilisateur,
+}: PompesPageProps) {
+  const estLectureSeule =
+    utilisateur.typeUtilisateur === 'AGENT_CONTROLE' ||
+    utilisateur.typeUtilisateur === 'TECHNICIEN'
+
   const [pompes, setPompes] = useState<Pompe[]>([])
   const [stations, setStations] = useState<Station[]>([])
   const [recherche, setRecherche] = useState('')
@@ -106,6 +189,33 @@ export default function PompesPage() {
     useState<number | null>(null)
   const [formulaire, setFormulaire] =
     useState<PompeRequest>(formulaireInitial)
+  const [photoSelectionnee, setPhotoSelectionnee] =
+    useState<File | null>(null)
+  const [apercuPhoto, setApercuPhoto] =
+    useState<string | null>(null)
+
+  const [dialogueRemplacementOuvert, setDialogueRemplacementOuvert] =
+    useState(false)
+  const [pompeARemplacer, setPompeARemplacer] =
+    useState<Pompe | null>(null)
+  const [motifRemplacement, setMotifRemplacement] =
+    useState('')
+  const [nouvellePompe, setNouvellePompe] =
+    useState<PompeRequest>(formulaireInitial)
+  const [photoNouvellePompe, setPhotoNouvellePompe] =
+    useState<File | null>(null)
+  const [remplacementEnCours, setRemplacementEnCours] =
+    useState(false)
+
+  const pompeSelectionnee = useMemo(
+    () =>
+      pompeModifieeId === null
+        ? null
+        : pompes.find(
+            (pompe) => pompe.id === pompeModifieeId,
+          ) ?? null,
+    [pompeModifieeId, pompes],
+  )
 
   const chargerDonnees = async () => {
     setChargement(true)
@@ -154,12 +264,64 @@ export default function PompesPage() {
     )
   }, [pompes, recherche])
 
+  const obtenirUrlPhoto = (photoUrl: string | null) => {
+    if (!photoUrl) {
+      return null
+    }
+
+    if (photoUrl.startsWith('http')) {
+      return photoUrl
+    }
+
+    return `http://localhost:8080${photoUrl}`
+  }
+
+  const changerPhoto = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const fichier = event.target.files?.[0]
+
+    if (!fichier) {
+      return
+    }
+
+    const formatsAcceptes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]
+
+    if (!formatsAcceptes.includes(fichier.type)) {
+      setErreur('Format accepté : JPG, PNG ou WEBP')
+      return
+    }
+
+    if (fichier.size > 5 * 1024 * 1024) {
+      setErreur('La photo ne doit pas dépasser 5 Mo')
+      return
+    }
+
+    if (apercuPhoto?.startsWith('blob:')) {
+      URL.revokeObjectURL(apercuPhoto)
+    }
+
+    setErreur('')
+    setPhotoSelectionnee(fichier)
+    setApercuPhoto(URL.createObjectURL(fichier))
+  }
+
   const ouvrirAjout = () => {
+    if (estLectureSeule) {
+      return
+    }
+
     setPompeModifieeId(null)
     setFormulaire({
       ...formulaireInitial,
       stationId: stations[0]?.id ?? 0,
     })
+    setPhotoSelectionnee(null)
+    setApercuPhoto(null)
     setErreur('')
     setMessage('')
     setDialogueOuvert(true)
@@ -171,16 +333,22 @@ export default function PompesPage() {
     setFormulaire({
       numeroPompe: pompe.numeroPompe,
       nomPompe: pompe.nomPompe,
+      typePompe: pompe.typePompe,
       marque: pompe.marque,
       modele: pompe.modele,
-      dateInstallation: pompe.dateInstallation,
+      dateInstallation: formaterDatePourChamp(
+        pompe.dateInstallation,
+      ),
       etatPompe: pompe.etatPompe,
-      dureeFonctionnement:
-        pompe.dureeFonctionnement,
-      debit: pompe.debit,
+      dureeMaximaleHeures: pompe.dureeMaximaleHeures,
+      debitNominal: pompe.debitNominal,
+      frequenceMaintenanceJours:
+        pompe.frequenceMaintenanceJours,
       stationId: pompe.stationId,
     })
 
+    setPhotoSelectionnee(null)
+    setApercuPhoto(obtenirUrlPhoto(pompe.photoUrl))
     setErreur('')
     setMessage('')
     setDialogueOuvert(true)
@@ -204,8 +372,34 @@ export default function PompesPage() {
 
   const soumettre = async (event: FormEvent) => {
     event.preventDefault()
+
+    if (estLectureSeule) {
+      return
+    }
+
     setErreur('')
     setMessage('')
+
+    if (formulaire.dureeMaximaleHeures <= 0) {
+      setErreur(
+        'La durée maximale doit être supérieure à zéro',
+      )
+      return
+    }
+
+    if (formulaire.debitNominal <= 0) {
+      setErreur(
+        'Le débit nominal doit être supérieur à zéro',
+      )
+      return
+    }
+
+    if (formulaire.frequenceMaintenanceJours <= 0) {
+      setErreur(
+        'La fréquence de maintenance doit être supérieure à zéro',
+      )
+      return
+    }
 
     if (formulaire.stationId <= 0) {
       setErreur('Veuillez sélectionner une station')
@@ -215,31 +409,183 @@ export default function PompesPage() {
     setEnregistrement(true)
 
     try {
+      let pompeEnregistree: Pompe
+
       if (pompeModifieeId === null) {
-        await creerPompe(formulaire)
-        setMessage('Pompe ajoutée avec succès')
+        pompeEnregistree = await creerPompe(formulaire)
       } else {
-        await modifierPompe(
+        pompeEnregistree = await modifierPompe(
           pompeModifieeId,
           formulaire,
         )
-        setMessage('Pompe modifiée avec succès')
       }
 
-      setDialogueOuvert(false)
-      await chargerDonnees()
-    } catch {
-      setErreur(
-        "L'enregistrement de la pompe a échoué",
+      if (photoSelectionnee) {
+        await ajouterPhotoPompe(
+          pompeEnregistree.id,
+          photoSelectionnee,
+        )
+      }
+
+      setMessage(
+        pompeModifieeId === null
+          ? 'Pompe ajoutée avec succès'
+          : 'Pompe modifiée avec succès',
       )
+
+      setDialogueOuvert(false)
+      setPhotoSelectionnee(null)
+      setApercuPhoto(null)
+
+      await chargerDonnees()
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        setErreur(
+          error.response?.data?.message ??
+            "L'enregistrement de la pompe ou de sa photo a échoué",
+        )
+      } else {
+        setErreur(
+          "L'enregistrement de la pompe ou de sa photo a échoué",
+        )
+      }
     } finally {
       setEnregistrement(false)
+    }
+  }
+
+  const ouvrirRemplacement = (pompe: Pompe) => {
+    setPompeARemplacer(pompe)
+
+    setNouvellePompe({
+      ...formulaireInitial,
+      stationId: pompe.stationId,
+      etatPompe: 'FONCTIONNELLE',
+      dateInstallation: formaterDatePourChamp(
+        new Date().toISOString().slice(0, 10),
+      ),
+      dureeMaximaleHeures:
+        pompe.dureeMaximaleHeures,
+      debitNominal: pompe.debitNominal,
+      frequenceMaintenanceJours:
+        pompe.frequenceMaintenanceJours,
+      typePompe: pompe.typePompe,
+    })
+
+    setMotifRemplacement('')
+    setPhotoNouvellePompe(null)
+    setErreur('')
+    setMessage('')
+    setDialogueRemplacementOuvert(true)
+  }
+
+  const fermerRemplacement = () => {
+    if (!remplacementEnCours) {
+      setDialogueRemplacementOuvert(false)
+      setPompeARemplacer(null)
+      setMotifRemplacement('')
+      setPhotoNouvellePompe(null)
+    }
+  }
+
+  const changerNouvellePompe = <
+    K extends keyof PompeRequest,
+  >(
+    champ: K,
+    valeur: PompeRequest[K],
+  ) => {
+    setNouvellePompe((ancienne) => ({
+      ...ancienne,
+      [champ]: valeur,
+    }))
+  }
+
+  const confirmerRemplacement = async (
+    event: FormEvent,
+  ) => {
+    event.preventDefault()
+
+    if (!pompeARemplacer) {
+      return
+    }
+
+    if (!motifRemplacement.trim()) {
+      setErreur(
+        'Le motif du remplacement est obligatoire',
+      )
+      return
+    }
+
+    if (
+      !nouvellePompe.numeroPompe.trim()
+      || !nouvellePompe.nomPompe.trim()
+      || !nouvellePompe.marque.trim()
+      || !nouvellePompe.modele.trim()
+      || !nouvellePompe.typePompe.trim()
+      || !nouvellePompe.dateInstallation
+    ) {
+      setErreur(
+        'Veuillez remplir les informations obligatoires de la nouvelle pompe',
+      )
+      return
+    }
+
+    const donnees: PompeRemplacementRequest = {
+      motifRemplacement:
+        motifRemplacement.trim(),
+      nouvellePompe,
+    }
+
+    setRemplacementEnCours(true)
+    setErreur('')
+    setMessage('')
+
+    try {
+      const pompeCreee = await remplacerPompe(
+        pompeARemplacer.id,
+        donnees,
+      )
+
+      if (photoNouvellePompe) {
+        await ajouterPhotoPompe(
+          pompeCreee.id,
+          photoNouvellePompe,
+        )
+      }
+
+      setDialogueRemplacementOuvert(false)
+      setPompeARemplacer(null)
+      setPhotoNouvellePompe(null)
+
+      setMessage(
+        `La pompe ${pompeARemplacer.numeroPompe} a été remplacée par ${pompeCreee.numeroPompe}`,
+      )
+
+      await chargerDonnees()
+    } catch (cause) {
+      if (axios.isAxiosError(cause)) {
+        setErreur(
+          cause.response?.data?.message
+            ?? cause.response?.data?.erreur
+            ?? 'Le remplacement de la pompe a échoué',
+        )
+      } else {
+        setErreur(
+          'Le remplacement de la pompe a échoué',
+        )
+      }
+    } finally {
+      setRemplacementEnCours(false)
     }
   }
 
   const demanderSuppression = async (
     pompe: Pompe,
   ) => {
+    if (estLectureSeule) {
+      return
+    }
+
     const confirmation = window.confirm(
       `Voulez-vous supprimer la pompe ${pompe.numeroPompe} ?`,
     )
@@ -299,14 +645,24 @@ export default function PompesPage() {
               >
                 Gestion des pompes
               </Typography>
+
+              {estLectureSeule && (
+                <Chip
+                  size="small"
+                  label="Lecture seule"
+                  color="info"
+                  sx={{ ml: 1, height: 22, fontSize: 9 }}
+                />
+              )}
             </Stack>
 
             <Typography
               color="text.secondary"
               sx={{ mt: 0.4, fontSize: 11 }}
             >
-              Consultez et gérez les équipements des
-              stations de pompage.
+              {estLectureSeule
+                ? 'Consultez les équipements des stations de pompage.'
+                : 'Consultez et gérez les équipements des stations de pompage.'}
             </Typography>
           </Box>
 
@@ -323,14 +679,16 @@ export default function PompesPage() {
               </IconButton>
             </Tooltip>
 
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={ouvrirAjout}
-              disabled={stations.length === 0}
-            >
-              Ajouter une pompe
-            </Button>
+            {!estLectureSeule && (
+              <Button
+                variant="contained"
+                startIcon={<AddIcon />}
+                onClick={ouvrirAjout}
+                disabled={stations.length === 0}
+              >
+                Ajouter une pompe
+              </Button>
+            )}
           </Stack>
         </Stack>
       </Paper>
@@ -355,12 +713,14 @@ export default function PompesPage() {
         </Alert>
       )}
 
-      {stations.length === 0 && !chargement && (
-        <Alert severity="warning" sx={{ mb: 2 }}>
-          Vous devez créer une station avant d’ajouter
-          une pompe.
-        </Alert>
-      )}
+      {!estLectureSeule &&
+        stations.length === 0 &&
+        !chargement && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Vous devez créer une station avant d’ajouter
+            une pompe.
+          </Alert>
+        )}
 
       <Paper
         variant="outlined"
@@ -432,29 +792,26 @@ export default function PompesPage() {
                 }}
               >
                 <TableCell sx={{ fontWeight: 800 }}>
+                  Photo
+                </TableCell>
+                <TableCell sx={{ fontWeight: 800 }}>
                   Numéro
                 </TableCell>
-
                 <TableCell sx={{ fontWeight: 800 }}>
                   Pompe
                 </TableCell>
-
                 <TableCell sx={{ fontWeight: 800 }}>
                   Marque / Modèle
                 </TableCell>
-
                 <TableCell sx={{ fontWeight: 800 }}>
                   Station
                 </TableCell>
-
                 <TableCell sx={{ fontWeight: 800 }}>
                   Débit
                 </TableCell>
-
                 <TableCell sx={{ fontWeight: 800 }}>
                   État
                 </TableCell>
-
                 <TableCell
                   align="right"
                   sx={{ fontWeight: 800 }}
@@ -479,6 +836,40 @@ export default function PompesPage() {
                       },
                     }}
                   >
+                    <TableCell>
+                      <Box
+                        sx={{
+                          width: 52,
+                          height: 42,
+                          borderRadius: 1.5,
+                          bgcolor: 'action.hover',
+                          overflow: 'hidden',
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        {pompe.photoUrl ? (
+                          <Box
+                            component="img"
+                            src={obtenirUrlPhoto(pompe.photoUrl) ?? ''}
+                            alt={pompe.nomPompe}
+                            sx={{
+                              width: '100%',
+                              height: '100%',
+                              objectFit: 'cover',
+                            }}
+                          />
+                        ) : (
+                          <PrecisionManufacturingIcon
+                            sx={{
+                              fontSize: 24,
+                              color: 'text.disabled',
+                            }}
+                          />
+                        )}
+                      </Box>
+                    </TableCell>
+
                     <TableCell>
                       <Typography
                         sx={{
@@ -506,7 +897,7 @@ export default function PompesPage() {
                         sx={{ fontSize: 10 }}
                       >
                         Installée le{' '}
-                        {pompe.dateInstallation}
+                        {afficherDate(pompe.dateInstallation)}
                       </Typography>
                     </TableCell>
 
@@ -531,7 +922,7 @@ export default function PompesPage() {
 
                     <TableCell>
                       <Typography sx={{ fontSize: 11 }}>
-                        {pompe.debit} m³/h
+                        {pompe.debitNominal} m³/h
                       </Typography>
                     </TableCell>
 
@@ -550,31 +941,64 @@ export default function PompesPage() {
                     </TableCell>
 
                     <TableCell align="right">
-                      <Tooltip title="Modifier">
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          onClick={() =>
-                            ouvrirModification(pompe)
-                          }
-                        >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      {estLectureSeule ? (
+                        <Tooltip title="Consulter">
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            onClick={() =>
+                              ouvrirModification(pompe)
+                            }
+                          >
+                            <VisibilityIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      ) : (
+                        <>
+                         {(
+  pompe.etatPompe === 'A_SURVEILLER'
+  || pompe.etatPompe === 'HORS_SERVICE'
+) && (
+  <Tooltip title="Remplacer la pompe">
+                              <IconButton
+                                size="small"
+                                color="warning"
+                                onClick={() =>
+                                  ouvrirRemplacement(pompe)
+                                }
+                              >
+                                <SwapHorizIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          )}
 
-                      <Tooltip title="Supprimer">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          onClick={() =>
-                            void demanderSuppression(
-                              pompe,
-                            )
-                          }
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                          <Tooltip title="Modifier">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              onClick={() =>
+                                ouvrirModification(pompe)
+                              }
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+
+                          <Tooltip title="Supprimer">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() =>
+                                void demanderSuppression(
+                                  pompe,
+                                )
+                              }
+                            >
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </>
+                      )}
                     </TableCell>
                   </TableRow>
                 )
@@ -582,7 +1006,7 @@ export default function PompesPage() {
 
               {pompesFiltrees.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7}>
+                  <TableCell colSpan={8}>
                     <Box
                       sx={{
                         py: 6,
@@ -620,9 +1044,11 @@ export default function PompesPage() {
         onSubmit={soumettre}
       >
         <DialogTitle sx={{ fontWeight: 800 }}>
-          {pompeModifieeId === null
-            ? 'Ajouter une pompe'
-            : 'Modifier la pompe'}
+          {estLectureSeule
+            ? 'Détails de la pompe'
+            : pompeModifieeId === null
+              ? 'Ajouter une pompe'
+              : 'Modifier la pompe'}
         </DialogTitle>
 
         <DialogContent dividers>
@@ -647,6 +1073,7 @@ export default function PompesPage() {
                   event.target.value,
                 )
               }
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -659,6 +1086,20 @@ export default function PompesPage() {
                   event.target.value,
                 )
               }
+              disabled={estLectureSeule}
+            />
+
+            <TextField
+              required
+              label="Type de pompe"
+              value={formulaire.typePompe}
+              onChange={(event) =>
+                changerChamp(
+                  'typePompe',
+                  event.target.value,
+                )
+              }
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -671,6 +1112,7 @@ export default function PompesPage() {
                   event.target.value,
                 )
               }
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -683,6 +1125,7 @@ export default function PompesPage() {
                   event.target.value,
                 )
               }
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -701,6 +1144,7 @@ export default function PompesPage() {
                   shrink: true,
                 },
               }}
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -714,6 +1158,7 @@ export default function PompesPage() {
                   event.target.value as EtatPompe,
                 )
               }
+              disabled={estLectureSeule}
             >
               {Object.entries(informationsEtat).map(
                 ([valeur, information]) => (
@@ -727,19 +1172,41 @@ export default function PompesPage() {
             <TextField
               required
               type="number"
-              label="Durée de fonctionnement"
-              value={formulaire.dureeFonctionnement}
+              label="Durée maximale (heures)"
+              value={formulaire.dureeMaximaleHeures}
               onChange={(event) =>
                 changerChamp(
-                  'dureeFonctionnement',
+                  'dureeMaximaleHeures',
                   Number(event.target.value),
                 )
               }
               slotProps={{
                 htmlInput: {
-                  min: 0,
+                  min: 0.1,
                   step: 0.1,
                 },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      heures
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              disabled={estLectureSeule}
+            />
+
+            <TextField
+              label="Seuil préventif calculé à 90 %"
+              value={
+                formulaire.dureeMaximaleHeures > 0
+                  ? (
+                      formulaire.dureeMaximaleHeures * 0.9
+                    ).toFixed(1)
+                  : '0'
+              }
+              disabled
+              slotProps={{
                 input: {
                   endAdornment: (
                     <InputAdornment position="end">
@@ -753,11 +1220,11 @@ export default function PompesPage() {
             <TextField
               required
               type="number"
-              label="Débit"
-              value={formulaire.debit}
+              label="Débit nominal"
+              value={formulaire.debitNominal}
               onChange={(event) =>
                 changerChamp(
-                  'debit',
+                  'debitNominal',
                   Number(event.target.value),
                 )
               }
@@ -774,6 +1241,34 @@ export default function PompesPage() {
                   ),
                 },
               }}
+              disabled={estLectureSeule}
+            />
+
+            <TextField
+              required
+              type="number"
+              label="Fréquence maintenance (jours)"
+              value={formulaire.frequenceMaintenanceJours}
+              onChange={(event) =>
+                changerChamp(
+                  'frequenceMaintenanceJours',
+                  Number(event.target.value),
+                )
+              }
+              slotProps={{
+                htmlInput: {
+                  min: 1,
+                  step: 1,
+                },
+                input: {
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      jours
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              disabled={estLectureSeule}
             />
 
             <TextField
@@ -793,6 +1288,7 @@ export default function PompesPage() {
                   sm: '1 / -1',
                 },
               }}
+              disabled={estLectureSeule}
             >
               {stations.map((station) => (
                 <MenuItem
@@ -804,6 +1300,113 @@ export default function PompesPage() {
                 </MenuItem>
               ))}
             </TextField>
+
+            {pompeSelectionnee && (
+              <TextField
+                label="Heures actuelles relevées"
+                value={
+                  pompeSelectionnee
+                    .heuresFonctionnementActuelles
+                }
+                disabled
+                slotProps={{
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        heures
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+              />
+            )}
+
+            <Box
+              sx={{
+                gridColumn: {
+                  xs: 'auto',
+                  sm: '1 / -1',
+                },
+              }}
+            >
+              <Typography
+                sx={{
+                  mb: 1,
+                  fontSize: 13,
+                  fontWeight: 700,
+                }}
+              >
+                Photo de la pompe
+              </Typography>
+
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                sx={{ alignItems: 'center' }}
+              >
+                <Box
+                  sx={{
+                    width: 150,
+                    height: 110,
+                    borderRadius: 2,
+                    border: 1,
+                    borderColor: 'divider',
+                    bgcolor: 'action.hover',
+                    overflow: 'hidden',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  {apercuPhoto ? (
+                    <Box
+                      component="img"
+                      src={apercuPhoto}
+                      alt="Aperçu de la pompe"
+                      sx={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                      }}
+                    />
+                  ) : (
+                    <PrecisionManufacturingIcon
+                      sx={{
+                        fontSize: 45,
+                        color: 'text.disabled',
+                      }}
+                    />
+                  )}
+                </Box>
+
+                {!estLectureSeule && (
+                  <Box>
+                    <Button
+                      component="label"
+                      variant="outlined"
+                      disabled={enregistrement}
+                    >
+                      {apercuPhoto
+                        ? 'Changer la photo'
+                        : 'Ajouter une photo'}
+
+                      <input
+                        hidden
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={changerPhoto}
+                      />
+                    </Button>
+
+                    <Typography
+                      color="text.secondary"
+                      sx={{ mt: 0.7, fontSize: 10 }}
+                    >
+                      JPG, PNG ou WEBP — maximum 5 Mo
+                    </Typography>
+                  </Box>
+                )}
+              </Stack>
+            </Box>
           </Box>
         </DialogContent>
 
@@ -813,29 +1416,257 @@ export default function PompesPage() {
             disabled={enregistrement}
             color="inherit"
           >
-            Annuler
+            Fermer
           </Button>
 
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={enregistrement}
-            startIcon={
-              enregistrement
-                ? <CircularProgress
+          {!estLectureSeule && (
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={enregistrement}
+              startIcon={
+                enregistrement ?(
+                  <CircularProgress
                     size={17}
                     color="inherit"
                   />
-                : undefined
-            }
-          >
-            {enregistrement
-              ? 'Enregistrement...'
-              : pompeModifieeId === null
-                ? 'Ajouter'
-                : 'Enregistrer'}
-          </Button>
+                ) : undefined
+              }
+            >
+              {enregistrement
+                ? 'Enregistrement...'
+                : pompeModifieeId === null
+                  ? 'Ajouter'
+                  : 'Enregistrer'}
+            </Button>
+          )}
         </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={dialogueRemplacementOuvert}
+        onClose={fermerRemplacement}
+        fullWidth
+        maxWidth="md"
+      >
+        <Box
+          component="form"
+          onSubmit={confirmerRemplacement}
+        >
+          <DialogTitle sx={{ fontWeight: 800 }}>
+            Remplacer la pompe{' '}
+            {pompeARemplacer?.numeroPompe}
+          </DialogTitle>
+
+          <DialogContent dividers>
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              L’ancienne pompe sera conservée dans
+              l’historique avec l’état « Remplacée ».
+              La nouvelle pompe commencera avec zéro heure.
+            </Alert>
+
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: '1fr',
+                  sm: 'repeat(2, 1fr)',
+                },
+                gap: 2,
+              }}
+            >
+              <TextField
+                required
+                multiline
+                minRows={2}
+                label="Motif du remplacement"
+                value={motifRemplacement}
+                onChange={(event) =>
+                  setMotifRemplacement(event.target.value)
+                }
+                sx={{ gridColumn: { sm: '1 / -1' } }}
+              />
+
+              <TextField
+                required
+                label="Nouveau numéro"
+                value={nouvellePompe.numeroPompe}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'numeroPompe',
+                    event.target.value,
+                  )
+                }
+              />
+
+              <TextField
+                required
+                label="Nom de la nouvelle pompe"
+                value={nouvellePompe.nomPompe}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'nomPompe',
+                    event.target.value,
+                  )
+                }
+              />
+
+              <TextField
+                required
+                label="Type"
+                value={nouvellePompe.typePompe}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'typePompe',
+                    event.target.value,
+                  )
+                }
+              />
+
+              <TextField
+                required
+                label="Marque"
+                value={nouvellePompe.marque}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'marque',
+                    event.target.value,
+                  )
+                }
+              />
+
+              <TextField
+                required
+                label="Modèle"
+                value={nouvellePompe.modele}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'modele',
+                    event.target.value,
+                  )
+                }
+              />
+
+              <TextField
+                required
+                type="date"
+                label="Date d’installation"
+                value={nouvellePompe.dateInstallation}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'dateInstallation',
+                    event.target.value,
+                  )
+                }
+                slotProps={{
+                  inputLabel: { shrink: true },
+                }}
+              />
+
+              <TextField
+                required
+                type="number"
+                label="Durée maximale (heures)"
+                value={nouvellePompe.dureeMaximaleHeures}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'dureeMaximaleHeures',
+                    Number(event.target.value),
+                  )
+                }
+                slotProps={{
+                  htmlInput: { min: 0.1, step: 0.1 },
+                }}
+              />
+
+              <TextField
+                required
+                type="number"
+                label="Débit nominal"
+                value={nouvellePompe.debitNominal}
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'debitNominal',
+                    Number(event.target.value),
+                  )
+                }
+                slotProps={{
+                  htmlInput: { min: 0.1, step: 0.1 },
+                }}
+              />
+
+              <TextField
+                required
+                type="number"
+                label="Fréquence de maintenance (jours)"
+                value={
+                  nouvellePompe.frequenceMaintenanceJours
+                }
+                onChange={(event) =>
+                  changerNouvellePompe(
+                    'frequenceMaintenanceJours',
+                    Number(event.target.value),
+                  )
+                }
+                slotProps={{
+                  htmlInput: { min: 1, step: 1 },
+                }}
+              />
+
+              <TextField
+                label="Station"
+                value={pompeARemplacer?.nomStation ?? ''}
+                disabled
+              />
+
+              <Button
+                component="label"
+                variant="outlined"
+                sx={{ gridColumn: { sm: '1 / -1' } }}
+              >
+                {photoNouvellePompe
+                  ? photoNouvellePompe.name
+                  : 'Sélectionner la photo de la nouvelle pompe'}
+
+                <input
+                  hidden
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(event) =>
+                    setPhotoNouvellePompe(
+                      event.target.files?.[0] ?? null,
+                    )
+                  }
+                />
+              </Button>
+            </Box>
+          </DialogContent>
+
+          <DialogActions sx={{ p: 2 }}>
+            <Button
+              onClick={fermerRemplacement}
+              disabled={remplacementEnCours}
+            >
+              Annuler
+            </Button>
+
+            <Button
+              type="submit"
+              color="warning"
+              variant="contained"
+              disabled={remplacementEnCours}
+              startIcon={
+                remplacementEnCours
+                  ? <CircularProgress size={17} />
+                  : <SwapHorizIcon />
+              }
+            >
+              {remplacementEnCours
+                ? 'Remplacement...'
+                : 'Confirmer le remplacement'}
+            </Button>
+          </DialogActions>
+        </Box>
       </Dialog>
     </Box>
   )

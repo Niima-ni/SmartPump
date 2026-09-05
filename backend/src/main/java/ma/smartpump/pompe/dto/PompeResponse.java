@@ -11,12 +11,21 @@ public class PompeResponse {
     private String nomPompe;
     private String marque;
     private String modele;
+    private String typePompe;
     private LocalDate dateInstallation;
     private EtatPompe etatPompe;
-    private Double dureeFonctionnement;
-    private Double debit;
+    private Double dureeMaximaleHeures;
+    private Double seuilPreventifHeures;
+    private Double heuresFonctionnementActuelles;
+    private Double debitNominal;
+    private Integer frequenceMaintenanceJours;
     private Long stationId;
     private String nomStation;
+    private String photoUrl;
+    private LocalDate dateRetrait;
+    private String motifRemplacement;
+    private Long remplaceeParId;
+    private String remplaceeParNumero;
 
     public Long getId() {
         return id;
@@ -58,6 +67,14 @@ public class PompeResponse {
         this.modele = modele;
     }
 
+    public String getTypePompe() {
+        return typePompe;
+    }
+
+    public void setTypePompe(String typePompe) {
+        this.typePompe = typePompe;
+    }
+
     public LocalDate getDateInstallation() {
         return dateInstallation;
     }
@@ -76,22 +93,54 @@ public class PompeResponse {
         this.etatPompe = etatPompe;
     }
 
-    public Double getDureeFonctionnement() {
-        return dureeFonctionnement;
+    public Double getDureeMaximaleHeures() {
+        return dureeMaximaleHeures;
     }
 
-    public void setDureeFonctionnement(
-        Double dureeFonctionnement
+    public void setDureeMaximaleHeures(
+        Double dureeMaximaleHeures
     ) {
-        this.dureeFonctionnement = dureeFonctionnement;
+        this.dureeMaximaleHeures = dureeMaximaleHeures;
     }
 
-    public Double getDebit() {
-        return debit;
+    public Double getSeuilPreventifHeures() {
+        return seuilPreventifHeures;
     }
 
-    public void setDebit(Double debit) {
-        this.debit = debit;
+    public void setSeuilPreventifHeures(
+        Double seuilPreventifHeures
+    ) {
+        this.seuilPreventifHeures = seuilPreventifHeures;
+    }
+
+    public Double getHeuresFonctionnementActuelles() {
+        return heuresFonctionnementActuelles;
+    }
+
+    public void setHeuresFonctionnementActuelles(
+        Double heuresFonctionnementActuelles
+    ) {
+        this.heuresFonctionnementActuelles =
+            heuresFonctionnementActuelles;
+    }
+
+    public Double getDebitNominal() {
+        return debitNominal;
+    }
+
+    public void setDebitNominal(Double debitNominal) {
+        this.debitNominal = debitNominal;
+    }
+
+    public Integer getFrequenceMaintenanceJours() {
+        return frequenceMaintenanceJours;
+    }
+
+    public void setFrequenceMaintenanceJours(
+        Integer frequenceMaintenanceJours
+    ) {
+        this.frequenceMaintenanceJours =
+            frequenceMaintenanceJours;
     }
 
     public Long getStationId() {
@@ -108,5 +157,49 @@ public class PompeResponse {
 
     public void setNomStation(String nomStation) {
         this.nomStation = nomStation;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
+    }
+
+    public LocalDate getDateRetrait() {
+        return dateRetrait;
+    }
+
+    public void setDateRetrait(LocalDate dateRetrait) {
+        this.dateRetrait = dateRetrait;
+    }
+
+    public String getMotifRemplacement() {
+        return motifRemplacement;
+    }
+
+    public void setMotifRemplacement(
+        String motifRemplacement
+    ) {
+        this.motifRemplacement = motifRemplacement;
+    }
+
+    public Long getRemplaceeParId() {
+        return remplaceeParId;
+    }
+
+    public void setRemplaceeParId(Long remplaceeParId) {
+        this.remplaceeParId = remplaceeParId;
+    }
+
+    public String getRemplaceeParNumero() {
+        return remplaceeParNumero;
+    }
+
+    public void setRemplaceeParNumero(
+        String remplaceeParNumero
+    ) {
+        this.remplaceeParNumero = remplaceeParNumero;
     }
 }
